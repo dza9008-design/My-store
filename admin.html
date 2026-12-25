@@ -48,6 +48,24 @@
     .hidden { display: none !important; }
     .muted { color: var(--muted); font-size: 12px; }
 
+    /* شاشة تسجيل الدخول */
+    .auth-gate {
+      min-height: 100dvh; display: grid; place-items: center; padding: 16px;
+      background: radial-gradient(circle at top, #134e4a 0%, #0b1220 65%);
+    }
+    .auth-card {
+      width: min(420px, 100%); background: #fff; border-radius: 18px;
+      padding: 22px; box-shadow: 0 24px 60px rgba(2,6,23,.45);
+      border: 1px solid var(--border);
+    }
+    .auth-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .auth-head h2 { margin: 0; font-size: 18px; font-weight: 800; }
+    .auth-err {
+      background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca;
+      border-radius: 10px; padding: 9px 12px; font-size: 12.5px; font-weight: 700;
+      margin-bottom: 12px;
+    }
+
     .app { display: flex; width: 100%; max-width: 100%; min-height: 100dvh; }
     .sidebar {
       width: var(--sb-w); background: var(--sidebar); color: var(--sidebar-text);
@@ -334,8 +352,37 @@
   </style>
 </head>
 <body>
-  <div class="sb-overlay hidden" id="sbOverlay"></div>
-  <div class="app">
+  <!-- بوابة تسجيل الدخول -->
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <div class="auth-head">
+        <div class="sb-logo">CE</div>
+        <div>
+          <h2>تسجيل دخول المدير</h2>
+          <div class="muted">جلسة محمية عبر JWT وملف تعريف ارتباط HttpOnly</div>
+        </div>
+      </div>
+      <div class="auth-err hidden" id="authError"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label>البريد الإلكتروني للمدير</label>
+          <input type="email" id="loginEmail" dir="ltr" required autocomplete="username" placeholder="dza9008@gmail.com" />
+        </div>
+        <div class="field">
+          <label>مفتاح الإدارة (ADMIN_KEY)</label>
+          <input type="password" id="loginKey" dir="ltr" required autocomplete="current-password" placeholder="أدخل ADMIN_KEY" />
+        </div>
+        <div class="field">
+          <label>معرّف الجهاز (اختياري — Device ID)</label>
+          <input type="text" id="loginDevice" dir="ltr" placeholder="اتركه فارغاً إن لم يكن مفعّلاً" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">🔐 دخول إلى لوحة التحكم</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app hidden" id="appShell">
+    <div class="sb-overlay hidden" id="sbOverlay"></div>
     <aside class="sidebar" id="sidebar">
       <div class="sb-brand">
         <div class="sb-logo" id="sbLogo">DZ</div>
@@ -366,6 +413,7 @@
       <div class="sb-foot">
         <a href="index.html" target="_blank" class="btn btn-dark btn-block">🌐 معاينة المتجر</a>
         <button type="button" class="btn btn-outline btn-block" id="backupBtn" style="background:transparent;color:#cbd5e1;border-color:#334155">💾 نسخة احتياطية</button>
+        <button type="button" class="btn btn-bad btn-block" id="logoutBtn">🚪 تسجيل الخروج</button>
       </div>
     </aside>
 
@@ -691,7 +739,7 @@
   </div>
 
   <!-- شريط التنقل السفلي للهاتف -->
-  <nav class="bottom-nav" id="bottomNav">
+  <nav class="bottom-nav hidden" id="bottomNav">
     <button class="bn-btn active" data-view="overview"><span class="ico">📊</span>الرئيسية</button>
     <button class="bn-btn" data-view="orders"><span class="ico">📥</span>الطلبات<span class="bn-dot hidden" id="bnNewCnt">0</span></button>
     <button class="bn-btn" data-view="products"><span class="ico">📦</span>المنتجات</button>
@@ -775,7 +823,7 @@
         WILAYAS: "dzstore_admin_wilayas",
         CARRIERS: "dzstore_admin_carriers",
         SETTINGS: "dzstore_admin_settings",
-        ADMIN_KEY: "dzstore_admin_key",
+        JWT: "ce_admin_jwt_session",
       };
       const STATUSES = ["جديد", "مؤكد", "قيد التحضير", "تم الشحن", "تم التسليم", "مرتجع", "ملغى"];
       const DEFAULT_CARRIERS = [
@@ -795,31 +843,56 @@
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
       const normStatus = (s) => (!s || s.includes("جديد") || s === "pending") ? "جديد" : s;
 
-      function getAdminKey() {
-        return localStorage.getItem(K.ADMIN_KEY) || "";
+      let memoryToken = "";
+      try { memoryToken = sessionStorage.getItem(K.JWT) || ""; } catch {}
+
+      function setToken(tok) {
+        memoryToken = String(tok || "").trim();
+        try {
+          if (memoryToken) sessionStorage.setItem(K.JWT, memoryToken);
+          else sessionStorage.removeItem(K.JWT);
+        } catch {}
       }
 
-      function setAdminKey(val) {
-        localStorage.setItem(K.ADMIN_KEY, String(val || "").trim());
+      function showAuthGate(errMsg = "") {
+        $("appShell").classList.add("hidden");
+        $("bottomNav").classList.add("hidden");
+        $("authGate").classList.remove("hidden");
+        const errEl = $("authError");
+        if (errMsg) {
+          errEl.textContent = errMsg;
+          errEl.classList.remove("hidden");
+        } else {
+          errEl.textContent = "";
+          errEl.classList.add("hidden");
+        }
       }
 
-      async function d1Request(path, options = {}, retryOn401 = true) {
+      function showAppShell() {
+        $("authGate").classList.add("hidden");
+        $("appShell").classList.remove("hidden");
+        $("bottomNav").classList.remove("hidden");
+      }
+
+      async function d1Request(path, options = {}) {
         const headers = {
           "Content-Type": "application/json",
           ...(options.headers || {}),
         };
-        const adminKey = getAdminKey();
-        if (adminKey) headers["x-admin-key"] = adminKey;
+        if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
 
-        const res = await fetch(path, { ...options, headers });
-        if (res.status === 401 && retryOn401) {
-          const entered = prompt("أدخل مفتاح الإدارة (ADMIN_KEY):");
-          if (entered) {
-            setAdminKey(entered);
-            return d1Request(path, options, false);
-          }
+        const res = await fetch(path, {
+          ...options,
+          headers,
+          credentials: "include",
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          setToken("");
+          showAuthGate("انتهت الجلسة أو غير مصرّح. سجّل الدخول مجدداً.");
           throw new Error("Unauthorized");
         }
+
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         return data;
@@ -947,27 +1020,82 @@
 
       async function syncFromD1() {
         try {
-          const prodRes = await d1Request("/api/products?all=1", { method: "GET" }, false);
+          const prodRes = await d1Request("/api/products?all=1", { method: "GET" });
           if (Array.isArray(prodRes.products)) {
             state.products = prodRes.products.map(normalizeD1Product);
             save(K.PRODS, state.products);
           }
-        } catch {
-          // الإبقاء على النسخة المحلية إذا لم يتم إدخال المفتاح بعد
-        }
-
-        try {
-          const ordRes = await d1Request("/api/orders", { method: "GET" }, false);
+          const ordRes = await d1Request("/api/orders", { method: "GET" });
           if (Array.isArray(ordRes.orders)) {
             state.orders = ordRes.orders.map(normalizeD1Order);
             save(K.ORDERS, state.orders);
           }
+          renderCurrent();
         } catch {
-          // الإبقاء على النسخة المحلية إذا لم يتم إدخال المفتاح بعد
+          // تمت معالجة الجلسة غير الصالحة داخل d1Request
         }
-
-        renderCurrent();
       }
+
+      async function checkSessionAndBoot() {
+        try {
+          const headers = {};
+          if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
+          const res = await fetch("/api/admin/session", {
+            method: "GET",
+            headers,
+            credentials: "include",
+          });
+          if (!res.ok) {
+            showAuthGate("");
+            return;
+          }
+          showAppShell();
+          renderCurrent();
+          await syncFromD1();
+        } catch {
+          showAuthGate("تعذر التحقق من الجلسة.");
+        }
+      }
+
+      $("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("loginSubmitBtn");
+        btn.disabled = true;
+        $("authError").classList.add("hidden");
+        try {
+          const email = $("loginEmail").value.trim();
+          const adminKey = $("loginKey").value;
+          const deviceId = $("loginDevice").value.trim();
+          const res = await fetch("/api/admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ email, adminKey, deviceId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || "بيانات الدخول غير صحيحة");
+          }
+          if (data.token) setToken(data.token);
+          $("loginKey").value = "";
+          showAppShell();
+          renderCurrent();
+          await syncFromD1();
+          toast("تم تسجيل الدخول بنجاح");
+        } catch (err) {
+          showAuthGate(err.message || "فشل تسجيل الدخول");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("logoutBtn").addEventListener("click", async () => {
+        try {
+          await fetch("/api/admin/logout", { method: "POST", credentials: "include" });
+        } catch {}
+        setToken("");
+        showAuthGate("تم تسجيل الخروج.");
+      });
 
       async function syncProductToD1(p) {
         const payload = {
@@ -995,7 +1123,7 @@
         await d1Request("/api/orders", {
           method: "POST",
           body: JSON.stringify(order),
-        }, false);
+        });
       }
 
       async function updateOrderStatusInD1(id, status) {
@@ -1779,8 +1907,7 @@
         r.readAsText(file);
       });
 
-      renderCurrent();
-      syncFromD1();
+      checkSessionAndBoot();
     })();
   </script>
 </body>
