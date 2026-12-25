@@ -1,18 +1,28 @@
 <!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>لوحة التحكم</title><link rel="stylesheet" href="style.css">
-<h1>لوحة التحكم</h1>
-<input id="key" type="password" placeholder="كلمة المرور"><button id="load">عرض الطلبات</button><p id="msg"></p>
+<header><h1>لوحة التحكم</h1></header>
+<main>
+<input id="key" type="password" placeholder="كلمة المرور"><button id="load">دخول / تحديث</button><p id="msg"></p>
+<div id="stats" class="card"></div>
 <form id="add" class="card"><h2>إضافة منتج</h2><input name="name" placeholder="الاسم" required><input name="price" type="number" placeholder="السعر دج" required><input name="image" placeholder="رابط الصورة"><button>إضافة</button></form>
-<div id="orders"></div>
+<h2>المنتجات</h2><div id="products"></div>
+<h2>الطلبات</h2><div id="orders"></div>
+</main>
 <script>
 const api=async(path,body)=>{const r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+key.value},body:body&&JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error);return d};
 const el=(t,x,p)=>{const e=document.createElement(t);e.textContent=x;p.append(e);return e};
-async function show(){try{const list=await api('orders');orders.textContent='';
+const run=async f=>{try{await f();msg.textContent='تم'}catch(e){msg.textContent=e.message}};
+async function show(){
+ const list=await api('orders'),items=await(await fetch('/api/products')).json();
+ stats.textContent=`الطلبات: ${list.length}، الجديدة: ${list.filter(o=>o.status==='new').length}، المنتجات: ${items.length}`;
+ products.textContent='';orders.textContent='';
+ for(const i of items){const c=el('div','',products);c.className='card';el('p',`${i.name}، ${i.price} دج`,c);
+  el('button','حذف',c).onclick=()=>confirm('حذف المنتج؟')&&run(async()=>{await api('delete',{id:i.id});await show()})}
  for(const o of list){const c=el('div','',orders);c.className='card';
   el('p',`#${o.id} ${o.first} ${o.last}، ${o.phone}، ${o.wilaya} / ${o.commune}، ${o.address}`,c);
   el('p',`${o.product_name} × ${o.qty} = ${o.total} دج، ${o.status} ${o.tracking||''}`,c);
-  if(o.status==='new'){const b=el('button','أكدت هاتفياً: أرسل إلى Yalidine',c);b.onclick=async()=>{b.disabled=true;try{await api('ship',{id:o.id});msg.textContent='تم الإرسال'}catch(e){msg.textContent=e.message}show()}}}
-}catch(e){msg.textContent=e.message}}
-load.onclick=show;
-add.onsubmit=async e=>{e.preventDefault();try{const d=Object.fromEntries(new FormData(add));d.price=Number(d.price);await api('products',d);add.reset();msg.textContent='تمت الإضافة'}catch(x){msg.textContent=x.message}};
+  if(o.status==='new'){const b=el('button','أرسل إلى Yalidine',c);b.onclick=()=>{b.disabled=true;run(async()=>{try{await api('ship',{id:o.id})}finally{await show()}})}}}
+}
+load.onclick=()=>run(show);
+add.onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(add));d.price=Number(d.price);await api('products',d);add.reset();await show()})};
 </script></html>
