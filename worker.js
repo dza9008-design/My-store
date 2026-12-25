@@ -315,6 +315,13 @@ export default {
         }
       }
 
+      if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+        return jsonRes(
+          { error: "ASSETS binding missing", hint: "Check Workers & Pages asset binding or wrangler.toml" },
+          500,
+          { "Cache-Control": "no-store" }
+        );
+      }
       const assetRes = await env.ASSETS.fetch(request);
       if (path === "/admin.html" || path === "/admin" || path.startsWith("/admin/")) {
         const headers = new Headers(assetRes.headers);
