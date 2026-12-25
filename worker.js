@@ -81,16 +81,17 @@ function getAllowedDevices(env) {
 }
 
 async function isAdminRequest(request, env) {
-  if (!env.ADMIN_EMAIL && !env.ADMIN_JWT_SECRET) {
-    return isAuthorized(request, env);
-  }
+  if (!env.ADMIN_JWT_SECRET) return false;
+
   const auth = request.headers.get("Authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : getCookie(request, "ce_admin_token");
+  const token = auth.startsWith("Bearer ")
+    ? auth.slice(7).trim()
+    : getCookie(request, "ce_admin_token");
   const payload = await verifyJwt(token, env.ADMIN_JWT_SECRET);
   if (!payload) return false;
 
   const expectedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (expectedEmail && String(payload.email || "").trim().toLowerCase() !== expectedEmail) {
+  if (!expectedEmail || String(payload.email || "").trim().toLowerCase() !== expectedEmail) {
     return false;
   }
 
@@ -118,6 +119,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // حجب لوحة التحكم عن غير المصرّح لهم قبل أي خدمة للملفات الثابتة
+    if (path === "/admin.html" || path === "/admin" || path.startsWith("/admin/")) {
+      const ok = await isAdminRequest(request, env);
+      if (!ok) {
+        return new Response("Forbidden — Authorized Admin Only", {
+          status: 403,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+          },
+        });
+      }
+    }
 
     if (path === "/api/health") {
       const res = await env.DB.prepare("SELECT 1 AS ok").first();
@@ -153,6 +168,7 @@ export default {
         { ok: true, token, email: expectedEmail },
         200,
         {
+          "Cache-Control": "no-store",
           "Set-Cookie": `ce_admin_token=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`,
         }
       );
@@ -160,7 +176,7 @@ export default {
 
     if (path === "/api/admin/session" && request.method === "GET") {
       const ok = await isAdminRequest(request, env);
-      return jsonRes({ authenticated: ok }, ok ? 200 : 401);
+      return jsonRes({ authenticated: ok }, ok ? 200 : 401, { "Cache-Control": "no-store" });
     }
 
     if (path === "/api/admin/logout" && request.method === "POST") {
@@ -168,6 +184,7 @@ export default {
         { ok: true },
         200,
         {
+          "Cache-Control": "no-store",
           "Set-Cookie": "ce_admin_token=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
         }
       );
@@ -311,14 +328,16 @@ export default {
       }
     }
 
-    // حجب لوحة التحكم عن غير المصرّح لهم
-    if (path === "/admin.html" || path === "/admin") {
-      const ok = await isAdminRequest(request, env);
-      if (!ok) {
-        return new Response("Forbidden — Authorized Admin Only", { status: 403 });
-      }
+    const assetRes = await env.ASSETS.fetch(request);
+    if (path === "/admin.html" || path === "/admin" || path.startsWith("/admin/")) {
+      const headers = new Headers(assetRes.headers);
+      headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
     }
-
-    return env.ASSETS.fetch(request);
+    return assetRes;
   },
 };
