@@ -48,7 +48,6 @@
     .hidden { display: none !important; }
     .muted { color: var(--muted); font-size: 12px; }
 
-    /* شاشة تسجيل الدخول */
     .auth-gate {
       min-height: 100dvh; display: grid; place-items: center; padding: 16px;
       background: radial-gradient(circle at top, #134e4a 0%, #0b1220 65%);
@@ -352,7 +351,6 @@
   </style>
 </head>
 <body>
-  <!-- بوابة تسجيل الدخول -->
   <div class="auth-gate" id="authGate">
     <div class="auth-card">
       <div class="auth-head">
@@ -424,6 +422,7 @@
           <h1 id="viewTitle">الرئيسية</h1>
         </div>
         <div class="tb-right">
+          <button type="button" class="btn btn-outline btn-sm" id="refreshD1Top" title="تحديث من قاعدة البيانات">🔄</button>
           <button type="button" class="btn btn-outline btn-sm tb-csv" id="exportCsvTop">📥 CSV</button>
           <button type="button" class="btn btn-primary btn-sm" id="addManualTop">+ طلب يدوي</button>
         </div>
@@ -471,6 +470,7 @@
             <div class="tabs" id="orderTabs"></div>
             <div class="toolbar">
               <input type="search" class="search" id="orderSearch" placeholder="ابحث بالاسم، الهاتف، الرقم، الولاية..." />
+              <button type="button" class="btn btn-info btn-sm" id="syncOrdersBtn">🔄 تحديث من D1</button>
               <button type="button" class="btn btn-outline btn-sm" id="exportCsvOrders">📥 CSV</button>
               <button type="button" class="btn btn-bad btn-sm" id="clearOrdersBtn">🗑 مسح الكل</button>
             </div>
@@ -740,7 +740,6 @@
     </div>
   </div>
 
-  <!-- شريط التنقل السفلي للهاتف -->
   <nav class="bottom-nav hidden" id="bottomNav">
     <button class="bn-btn active" data-view="overview"><span class="ico">📊</span>الرئيسية</button>
     <button class="bn-btn" data-view="orders"><span class="ico">📥</span>الطلبات<span class="bn-dot hidden" id="bnNewCnt">0</span></button>
@@ -749,7 +748,6 @@
     <button class="bn-btn" id="bnMore"><span class="ico">☰</span>المزيد</button>
   </nav>
 
-  <!-- مودال ربط شركة توصيل -->
   <div class="backdrop hidden" id="carrierModal">
     <div class="modal">
       <div class="modal-head"><h3 id="cmTitle">ربط شركة التوصيل</h3><button type="button" class="close-btn" data-close="carrierModal">×</button></div>
@@ -777,7 +775,6 @@
     </div>
   </div>
 
-  <!-- مودال إضافة طلب يدوي -->
   <div class="backdrop hidden" id="manualModal">
     <div class="modal">
       <div class="modal-head"><h3>إضافة طلب يدوي</h3><button type="button" class="close-btn" data-close="manualModal">×</button></div>
@@ -803,7 +800,6 @@
     </div>
   </div>
 
-  <!-- مودال بوليصة الشحن -->
   <div class="backdrop hidden" id="labelModal">
     <div class="modal">
       <div class="modal-head"><h3>بوليصة الشحن</h3><button type="button" class="close-btn" data-close="labelModal">×</button></div>
@@ -863,13 +859,8 @@
         $("bottomNav").classList.add("hidden");
         $("authGate").classList.remove("hidden");
         const errEl = $("authError");
-        if (errMsg) {
-          errEl.textContent = errMsg;
-          errEl.classList.remove("hidden");
-        } else {
-          errEl.textContent = "";
-          errEl.classList.add("hidden");
-        }
+        if (errMsg) { errEl.textContent = errMsg; errEl.classList.remove("hidden"); }
+        else { errEl.textContent = ""; errEl.classList.add("hidden"); }
       }
 
       function showAppShell() {
@@ -879,24 +870,14 @@
       }
 
       async function d1Request(path, options = {}) {
-        const headers = {
-          "Content-Type": "application/json",
-          ...(options.headers || {}),
-        };
+        const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
         if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
-
-        const res = await fetch(path, {
-          ...options,
-          headers,
-          credentials: "include",
-        });
-
+        const res = await fetch(path, { ...options, headers, credentials: "include" });
         if (res.status === 401 || res.status === 403) {
           setToken("");
           showAuthGate("انتهت الجلسة أو غير مصرّح. سجّل الدخول مجدداً.");
           throw new Error("Unauthorized");
         }
-
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
         return data;
@@ -970,8 +951,7 @@
         if (!Array.isArray(saved) || !saved.length) return structuredClone(DEFAULT_CARRIERS);
         const merged = DEFAULT_CARRIERS.map((def) => {
           const old = saved.find((x) => x.id === def.id);
-          if (!old) return structuredClone(def);
-          if (def.engine === "ecotrack_worker") return structuredClone(def);
+          if (!old || def.engine === "ecotrack_worker") return structuredClone(def);
           return {
             ...def,
             apiId: old.apiId || "",
@@ -1024,43 +1004,35 @@
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
       }
 
-      async function syncFromD1() {
+      async function syncFromD1(notify = false) {
         try {
-          const prodRes = await d1Request("/api/products?all=1", { method: "GET" });
+          const [prodRes, ordRes] = await Promise.all([
+            d1Request("/api/products?all=1", { method: "GET" }),
+            d1Request("/api/orders", { method: "GET" }),
+          ]);
           if (Array.isArray(prodRes.products)) {
             state.products = prodRes.products.map(normalizeD1Product);
             save(K.PRODS, state.products);
           }
-          const ordRes = await d1Request("/api/orders", { method: "GET" });
           if (Array.isArray(ordRes.orders)) {
             state.orders = ordRes.orders.map(normalizeD1Order);
             save(K.ORDERS, state.orders);
           }
           renderCurrent();
-        } catch {
-          // تمت معالجة الجلسة غير الصالحة داخل d1Request
-        }
+          if (notify) toast(`تم التحديث: ${state.orders.length} طلب`);
+        } catch {}
       }
 
       async function checkSessionAndBoot() {
         try {
           const headers = {};
           if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
-          const res = await fetch("/api/admin/session", {
-            method: "GET",
-            headers,
-            credentials: "include",
-          });
-          if (!res.ok) {
-            showAuthGate("");
-            return;
-          }
+          const res = await fetch("/api/admin/session", { method: "GET", headers, credentials: "include" });
+          if (!res.ok) { showAuthGate(""); return; }
           showAppShell();
           renderCurrent();
-          await syncFromD1();
-        } catch {
-          showAuthGate("تعذر التحقق من الجلسة.");
-        }
+          await syncFromD1(false);
+        } catch { showAuthGate("تعذر التحقق من الجلسة."); }
       }
 
       $("loginForm").addEventListener("submit", async (e) => {
@@ -1069,55 +1041,49 @@
         btn.disabled = true;
         $("authError").classList.add("hidden");
         try {
-          const email = $("loginEmail").value.trim();
-          const adminKey = $("loginKey").value;
-          const deviceId = $("loginDevice").value.trim();
           const res = await fetch("/api/admin/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
-            body: JSON.stringify({ email, adminKey, deviceId }),
+            body: JSON.stringify({
+              email: $("loginEmail").value.trim(),
+              adminKey: $("loginKey").value,
+              deviceId: $("loginDevice").value.trim(),
+            }),
           });
           const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || "بيانات الدخول غير صحيحة");
-          }
+          if (!res.ok || !data.ok) throw new Error(data.error || "بيانات الدخول غير صحيحة");
           if (data.token) setToken(data.token);
           $("loginKey").value = "";
           showAppShell();
           renderCurrent();
-          await syncFromD1();
+          await syncFromD1(false);
           toast("تم تسجيل الدخول بنجاح");
         } catch (err) {
           showAuthGate(err.message || "فشل تسجيل الدخول");
-        } finally {
-          btn.disabled = false;
-        }
+        } finally { btn.disabled = false; }
       });
 
       $("logoutBtn").addEventListener("click", async () => {
-        try {
-          await fetch("/api/admin/logout", { method: "POST", credentials: "include" });
-        } catch {}
+        try { await fetch("/api/admin/logout", { method: "POST", credentials: "include" }); } catch {}
         setToken("");
         showAuthGate("تم تسجيل الخروج.");
       });
 
       async function syncProductToD1(p) {
-        const payload = {
-          id: p.id,
-          title: p.title?.ar || p.title?.fr || p.id,
-          category: p.category || "bags",
-          price: Number(p.price || 0),
-          old_price: Number(p.oldPrice || 0),
-          stock: Number(p.stock || 0),
-          description: p.description?.ar || p.description?.fr || "",
-          images: Array.isArray(p.images) ? p.images : [],
-          is_active: Number(p.is_active ?? 1),
-        };
         await d1Request(`/api/products/${encodeURIComponent(p.id)}`, {
           method: "PUT",
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            id: p.id,
+            title: p.title?.ar || p.title?.fr || p.id,
+            category: p.category || "bags",
+            price: Number(p.price || 0),
+            old_price: Number(p.oldPrice || 0),
+            stock: Number(p.stock || 0),
+            description: p.description?.ar || p.description?.fr || "",
+            images: Array.isArray(p.images) ? p.images : [],
+            is_active: Number(p.is_active ?? 1),
+          }),
         });
       }
 
@@ -1126,31 +1092,20 @@
       }
 
       async function createOrderInD1(order) {
-        await d1Request("/api/orders", {
-          method: "POST",
-          body: JSON.stringify(order),
-        });
+        await d1Request("/api/orders", { method: "POST", body: JSON.stringify(order) });
       }
 
-      async function updateOrderStatusInD1(id, status) {
+      async function updateOrderStatusInD1(id, status, extra = {}) {
         await d1Request(`/api/orders/${encodeURIComponent(id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, ...extra }),
         });
       }
 
       function applyEcotrackSyncData(payload) {
-        const wList = Array.isArray(payload?.wilayas)
-          ? payload.wilayas
-          : Array.isArray(payload?.wilayas?.data)
-          ? payload.wilayas.data
-          : [];
+        const wList = Array.isArray(payload?.wilayas) ? payload.wilayas : (payload?.wilayas?.data || []);
         const feesObj = payload?.fees && typeof payload.fees === "object" ? payload.fees : {};
-        const communesList = Array.isArray(payload?.communes)
-          ? payload.communes
-          : Array.isArray(payload?.communes?.data)
-          ? payload.communes.data
-          : [];
+        const communesList = Array.isArray(payload?.communes) ? payload.communes : (payload?.communes?.data || []);
 
         if (wList.length) {
           const map = new Map(state.wilayas.map((w) => [String(w.code).padStart(2, "0"), { ...w }]));
@@ -1159,21 +1114,18 @@
             if (!code || code === "00") return;
             const prev = map.get(code) || { code, ar: item.name || item.wilaya_name || code, fr: item.name || code, home: 600, desk: 400 };
             const feeEntry = feesObj[code] || feesObj[String(Number(code))] || {};
-            const home = Number(feeEntry.tarif ?? feeEntry.home ?? feeEntry.domicile ?? prev.home) || prev.home;
-            const desk = Number(feeEntry.tarif_stopdesk ?? feeEntry.desk ?? feeEntry.stop_desk ?? prev.desk) || prev.desk;
             map.set(code, {
               ...prev,
               code,
               ar: prev.ar || item.name || item.wilaya_name || code,
               fr: item.name || item.wilaya_name || prev.fr,
-              home,
-              desk,
+              home: Number(feeEntry.tarif ?? feeEntry.home ?? feeEntry.domicile ?? prev.home) || prev.home,
+              desk: Number(feeEntry.tarif_stopdesk ?? feeEntry.desk ?? feeEntry.stop_desk ?? prev.desk) || prev.desk,
             });
           });
           state.wilayas = Array.from(map.values()).sort((a, b) => Number(a.code) - Number(b.code));
           save(K.WILAYAS, state.wilayas);
         }
-
         if (communesList.length) {
           state.communes = communesList;
           save(K.COMMUNES, state.communes);
@@ -1190,38 +1142,33 @@
           const data = await d1Request("/api/shipping/sync", { method: "GET" });
           applyEcotrackSyncData(data);
           renderShipping();
-          const wCount = state.wilayas.length;
-          const cCount = Array.isArray(state.communes) ? state.communes.length : 0;
-          box.textContent = `✅ تمت المزامنة: ${wCount} ولاية و ${cCount} بلدية محدثة.`;
+          box.textContent = `✅ تمت المزامنة: ${state.wilayas.length} ولاية و ${state.communes.length} بلدية محدثة.`;
           toast("تمت مزامنة EcoTrack بنجاح");
         } catch (err) {
           box.classList.add("warn");
           box.textContent = `❌ فشل المزامنة: ${err.message}`;
           toast("فشلت مزامنة EcoTrack");
-        } finally {
-          btn.disabled = false;
-        }
+        } finally { btn.disabled = false; }
       }
 
       function getSuspiciousReason(o) {
-        if (o.hidden === false) return "";
+        if (o.hidden) return "مخفي";
         const phone = String(o.customer?.phone || "").replace(/\D/g, "");
-        if (!/^0[567]\d{8}$/.test(phone)) return "رقم غير صالح";
-        if (String(o.customer?.name || "").trim().length < 2) return "اسم قصير";
-        const dup = state.orders.filter((x) => String(x.customer?.phone || "").replace(/\D/g, "") === phone).length;
+        if (phone && !/^0[567]\d{8}$/.test(phone)) return "رقم غير صالح";
+        const dup = phone ? state.orders.filter((x) => String(x.customer?.phone || "").replace(/\D/g, "") === phone).length : 0;
         if (dup >= 3) return `مكرر (${dup})`;
-        return o.hidden ? "مخفي" : "";
+        return "";
       }
 
       function badgeClass(st) {
-        return { "جديد":"b-amber","مؤكد":"b-blue","قيد التحضير":"b-blue","تم الشحن":"b-gray","تم التسليم":"b-green","مرتجع":"b-red","ملغى":"b-red" }[st] || "b-gray";
+        return { "جديد":"b-amber","مؤكد":"b-blue","قيد التحضير":"b-blue","تم الشحن":"b-gray","تم الإرسال للتوصيل":"b-blue","تم التسليم":"b-green","مرتجع":"b-red","ملغى":"b-red" }[st] || "b-gray";
       }
 
       function applyBranding() {
         document.documentElement.style.setProperty("--primary", state.settings.primaryColor || "#0f766e");
         $("sbName").textContent = state.settings.brandName;
         $("sbLogo").textContent = state.settings.brandLogo;
-        const newCnt = state.orders.filter((o) => normStatus(o.status) === "جديد" && !getSuspiciousReason(o)).length;
+        const newCnt = state.orders.filter((o) => normStatus(o.status) === "جديد" && !o.hidden).length;
         $("navNewCnt").textContent = newCnt;
         $("navNewCnt").classList.toggle("hidden", newCnt === 0);
         $("bnNewCnt").textContent = newCnt;
@@ -1333,19 +1280,14 @@
         if (c.engine === "ecotrack_worker") {
           toast("جارٍ الإرسال إلى Anderson EcoTrack...");
           try {
-            const res = await d1Request("/api/shipping/create", {
-              method: "POST",
-              body: JSON.stringify({ orderId: o.id }),
-            });
+            const res = await d1Request("/api/shipping/create", { method: "POST", body: JSON.stringify({ orderId: o.id }) });
             o.carrier = "Anderson Ecotrack";
             o.tracking = res.tracking || o.tracking || "SENT";
             o.status = "تم الإرسال للتوصيل";
             save(K.ORDERS, state.orders);
             renderCurrent();
             toast(res.tracking ? `تم الإرسال! تتبع: ${res.tracking}` : "تم إرسال الطلب إلى Anderson EcoTrack");
-          } catch (err) {
-            toast(`فشل الإرسال (${err.message})`);
-          }
+          } catch (err) { toast(`فشل الإرسال (${err.message})`); }
           return;
         }
 
@@ -1359,12 +1301,10 @@
           const tracking = d[o.id]?.tracking || d.tracking || d.Tracking || d.data?.tracking || d.colis?.[0]?.tracking || d.id || "";
           o.carrier = c.name; o.tracking = tracking || "SENT"; o.status = "قيد التحضير";
           save(K.ORDERS, state.orders);
-          updateOrderStatusInD1(o.id, o.status).catch(() => {});
+          updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier, tracking: o.tracking }).catch(() => {});
           renderCurrent();
           toast(tracking ? `تم الإرسال! تتبع: ${tracking}` : `تم إرسال الطلب إلى ${c.name}`);
-        } catch (err) {
-          toast(`فشل الإرسال (${err.message})`);
-        }
+        } catch (err) { toast(`فشل الإرسال (${err.message})`); }
       }
 
       const TITLES = {
@@ -1382,6 +1322,7 @@
         $("sidebar").classList.remove("open");
         $("sbOverlay").classList.add("hidden");
         renderCurrent();
+        if (view === "orders" || view === "overview") syncFromD1(false);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
@@ -1399,7 +1340,7 @@
       }
 
       function calcMetrics() {
-        const vis = state.orders.filter((o) => !getSuspiciousReason(o));
+        const vis = state.orders.filter((o) => !o.hidden);
         const active = vis.filter((o) => !["ملغى", "مرتجع"].includes(normStatus(o.status)));
         const newC = vis.filter((o) => normStatus(o.status) === "جديد").length;
         const confC = vis.filter((o) => ["مؤكد","قيد التحضير","تم الشحن","تم التسليم","تم الإرسال للتوصيل"].includes(normStatus(o.status))).length;
@@ -1465,18 +1406,17 @@
       }
 
       function renderOrders() {
-        const tabs = [{ id: "all", label: "الكل" }, ...STATUSES.map((s) => ({ id: s, label: s })), { id: "suspicious", label: "مشبوهة", warn: true }];
+        const tabs = [{ id: "all", label: "الكل" }, ...STATUSES.map((s) => ({ id: s, label: s })), { id: "suspicious", label: "مخفية/مشبوهة", warn: true }];
         const cnt = (id) => {
-          if (id === "suspicious") return state.orders.filter((o) => Boolean(getSuspiciousReason(o))).length;
-          const v = state.orders.filter((o) => !getSuspiciousReason(o));
+          if (id === "suspicious") return state.orders.filter((o) => Boolean(o.hidden)).length;
+          const v = state.orders.filter((o) => !o.hidden);
           return id === "all" ? v.length : v.filter((o) => normStatus(o.status) === id).length;
         };
         $("orderTabs").innerHTML = tabs.map((t) => `<button type="button" class="tab ${state.orderTab === t.id ? "active" : ""} ${t.warn ? "warn" : ""}" data-tab="${esc(t.id)}">${esc(t.label)} <span class="b">${cnt(t.id)}</span></button>`).join("");
 
         const q = $("orderSearch").value.trim().toLowerCase();
         const list = state.orders.filter((o) => {
-          const reason = getSuspiciousReason(o);
-          if (state.orderTab === "suspicious" ? !reason : Boolean(reason)) return false;
+          if (state.orderTab === "suspicious" ? !o.hidden : Boolean(o.hidden)) return false;
           if (state.orderTab !== "all" && state.orderTab !== "suspicious" && normStatus(o.status) !== state.orderTab) return false;
           if (!q) return true;
           return `${o.id} ${o.customer?.name} ${o.customer?.phone} ${o.customer?.wilayaName} ${o.customer?.commune} ${o.tracking || ""}`.toLowerCase().includes(q);
@@ -1490,7 +1430,7 @@
           const reason = getSuspiciousReason(o);
           const waPhone = String(o.customer?.phone || "").replace(/^0/, "213");
           const waMsg = `مرحباً ${o.customer?.name}، نؤكد معك طلبك ${o.id} من ${state.settings.brandName} (${money(o.total)}).`;
-          const items = (o.items || []).map((i) => `<div>• ${esc(i.title)} <strong>×${i.qty}</strong></div>`).join("");
+          const items = (o.items || []).map((i) => `<div>• ${esc(i.title || i.name || "منتج")} <strong>×${i.qty || 1}</strong></div>`).join("");
           return `<tr>
             <td><input type="checkbox" class="row-chk" data-chk="${esc(o.id)}" ${state.selected.has(o.id) ? "checked" : ""} /></td>
             <td><strong dir="ltr">${esc(o.id)}</strong><div class="muted" dir="ltr" style="text-align:right">${esc(o.createdAt || "")}</div>${o.tracking ? `<span class="badge b-green" dir="ltr">📦 ${esc(o.tracking)}</span>` : ""}${reason ? `<span class="badge b-red">⚠ ${esc(reason)}</span>` : ""}</td>
@@ -1509,7 +1449,7 @@
                 <button class="btn btn-info btn-sm" data-send="${esc(o.id)}">🚚 إرسال</button>
                 <a class="btn btn-wa btn-sm" target="_blank" href="https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}">واتساب</a>
                 <button class="btn btn-outline btn-sm" data-print="${esc(o.id)}">بوليصة</button>
-                ${reason ? `<button class="btn btn-ok btn-sm" data-restore="${esc(o.id)}">استعادة</button>` : `<button class="btn btn-outline btn-sm" data-hide="${esc(o.id)}">إخفاء</button>`}
+                ${o.hidden ? `<button class="btn btn-ok btn-sm" data-restore="${esc(o.id)}">استعادة</button>` : `<button class="btn btn-outline btn-sm" data-hide="${esc(o.id)}">إخفاء</button>`}
                 <button class="btn btn-bad btn-sm" data-del-ord="${esc(o.id)}">حذف</button>
               </div>
             </td>
@@ -1521,7 +1461,7 @@
           const reason = getSuspiciousReason(o);
           const waPhone = String(o.customer?.phone || "").replace(/^0/, "213");
           const waMsg = `مرحباً ${o.customer?.name}، نؤكد معك طلبك ${o.id} من ${state.settings.brandName} (${money(o.total)}).`;
-          const items = (o.items || []).map((i) => `• ${esc(i.title)} ×${i.qty}`).join("<br/>");
+          const items = (o.items || []).map((i) => `• ${esc(i.title || i.name || "منتج")} ×${i.qty || 1}`).join("<br/>");
           return `<div class="m-card">
             <div class="m-top">
               <div style="min-width:0">
@@ -1550,7 +1490,7 @@
               <a class="btn btn-wa btn-sm" target="_blank" href="https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}">💬 واتساب</a>
               <button class="btn btn-info btn-sm" data-send="${esc(o.id)}">🚚 إرسال للشركة</button>
               <button class="btn btn-outline btn-sm" data-print="${esc(o.id)}">🖨 بوليصة</button>
-              ${reason ? `<button class="btn btn-ok btn-sm" data-restore="${esc(o.id)}">استعادة</button>` : `<button class="btn btn-outline btn-sm" data-hide="${esc(o.id)}">إخفاء</button>`}
+              ${o.hidden ? `<button class="btn btn-ok btn-sm" data-restore="${esc(o.id)}">استعادة</button>` : `<button class="btn btn-outline btn-sm" data-hide="${esc(o.id)}">إخفاء</button>`}
               <button class="btn btn-bad btn-sm" data-del-ord="${esc(o.id)}">🗑 حذف</button>
             </div>
           </div>`;
@@ -1730,7 +1670,7 @@
           return;
         }
         const hide = e.target.closest("[data-hide]");
-        if (hide) { const o = state.orders.find((x) => x.id === hide.dataset.hide); if (o) { o.hidden = true; save(K.ORDERS, state.orders); renderCurrent(); toast("نُقل إلى الطلبات المشبوهة"); } return; }
+        if (hide) { const o = state.orders.find((x) => x.id === hide.dataset.hide); if (o) { o.hidden = true; save(K.ORDERS, state.orders); renderCurrent(); toast("نُقل إلى المخفية"); } return; }
         const res = e.target.closest("[data-restore]");
         if (res) { const o = state.orders.find((x) => x.id === res.dataset.restore); if (o) { o.hidden = false; save(K.ORDERS, state.orders); renderCurrent(); toast("تمت استعادة الطلب"); } return; }
         const pr = e.target.closest("[data-print]");
@@ -1765,7 +1705,15 @@
           return;
         }
         const car = e.target.closest("[data-car]");
-        if (car) { const o = state.orders.find((x) => x.id === car.dataset.car); if (o) { o.carrier = car.value; save(K.ORDERS, state.orders); toast("تم تعيين شركة التوصيل"); } }
+        if (car) {
+          const o = state.orders.find((x) => x.id === car.dataset.car);
+          if (o) {
+            o.carrier = car.value;
+            save(K.ORDERS, state.orders);
+            updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier }).catch(() => {});
+            toast("تم تعيين شركة التوصيل");
+          }
+        }
       }
 
       function handleProductClick(e) {
@@ -1816,6 +1764,8 @@
       $("bnMore").addEventListener("click", () => { $("sidebar").classList.add("open"); $("sbOverlay").classList.remove("hidden"); });
       $("sbOverlay").addEventListener("click", () => { $("sidebar").classList.remove("open"); $("sbOverlay").classList.add("hidden"); });
 
+      $("refreshD1Top").addEventListener("click", () => syncFromD1(true));
+      $("syncOrdersBtn").addEventListener("click", () => syncFromD1(true));
       $("exportCsvTop").addEventListener("click", () => exportCsv(state.orders));
       $("exportCsvOrders").addEventListener("click", () => exportCsv(state.orders));
       $("addManualTop").addEventListener("click", openManualModal);
@@ -1846,10 +1796,7 @@
           renderCurrent();
         }
         else {
-          targets.forEach((o) => {
-            o.status = b.dataset.bulk;
-            updateOrderStatusInD1(o.id, o.status).catch(() => {});
-          });
+          targets.forEach((o) => { o.status = b.dataset.bulk; updateOrderStatusInD1(o.id, o.status).catch(() => {}); });
           state.selected.clear();
           save(K.ORDERS, state.orders);
           renderCurrent();
@@ -1918,9 +1865,7 @@
           const res = await apiCall(req.url, req.method, req.headers, req.body);
           if (res.ok) box.textContent = `✅ الاتصال ناجح! (HTTP ${res.status})`;
           else { box.classList.add("warn"); box.textContent = `⚠️ رفض الخادم الطلب (HTTP ${res.status}). تحقق من المفاتيح.`; }
-        } catch (err) {
-          box.classList.add("warn"); box.textContent = `❌ تعذر الاتصال: ${err.message}`;
-        }
+        } catch (err) { box.classList.add("warn"); box.textContent = `❌ تعذر الاتصال: ${err.message}`; }
       });
 
       $("carrierForm").addEventListener("submit", (e) => {
