@@ -80,7 +80,8 @@
   }
 
   function findWilaya(code) {
-    return (window.WILAYAS || []).find((w) => w.code === code) || null;
+    const clean = String(code || "").padStart(2, "0");
+    return (window.WILAYAS || []).find((w) => String(w.code).padStart(2, "0") === clean) || null;
   }
 
   function normalizePhone(val) {
@@ -108,7 +109,7 @@
     if (forceFree) return 0;
     if (CFG.freeShippingThreshold > 0 && afterDiscount >= CFG.freeShippingThreshold) return 0;
     if (!wilayaObj) return null;
-    return deliveryType === "desk" ? wilayaObj.desk : wilayaObj.home;
+    return deliveryType === "desk" ? Number(wilayaObj.desk || 0) : Number(wilayaObj.home || 0);
   }
 
   function buildWhatsappUrl(text) {
@@ -125,7 +126,67 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
-  // تتبع Meta / TikTok Pixel
+  function applyShippingCatalog(data) {
+    if (!data || !data.ok) return;
+    const fees = data.fees && typeof data.fees === "object" ? data.fees : {};
+    const apiWilayas = Array.isArray(data.wilayas) ? data.wilayas : [];
+    const apiCommunes = Array.isArray(data.communes) ? data.communes : [];
+
+    if (apiCommunes.length) {
+      window.COMMUNES = apiCommunes;
+    }
+
+    const baseMap = new Map(
+      (window.WILAYAS || []).map((w) => [String(w.code).padStart(2, "0"), { ...w }])
+    );
+
+    apiWilayas.forEach((w) => {
+      const code = String(w.wilaya_id || w.code || w.id || "").padStart(2, "0");
+      if (!code || code === "00") return;
+      const existing = baseMap.get(code) || { code, ar: w.name || code, fr: w.name || code, home: 600, desk: 400 };
+      const f = fees[code] || fees[String(Number(code))] || {};
+      existing.ar = w.ar || w.name || w.wilaya_name || existing.ar;
+      existing.fr = w.fr || w.name || w.wilaya_name || existing.fr;
+      existing.home = Number(f.tarif ?? f.home ?? f.domicile ?? existing.home) || existing.home;
+      existing.desk = Number(f.tarif_stopdesk ?? f.desk ?? f.stop_desk ?? existing.desk) || existing.desk;
+      baseMap.set(code, existing);
+    });
+
+    Object.keys(fees).forEach((k) => {
+      const code = String(k).padStart(2, "0");
+      const existing = baseMap.get(code);
+      if (!existing) return;
+      const f = fees[k] || {};
+      existing.home = Number(f.tarif ?? f.home ?? f.domicile ?? existing.home) || existing.home;
+      existing.desk = Number(f.tarif_stopdesk ?? f.desk ?? f.stop_desk ?? existing.desk) || existing.desk;
+    });
+
+    if (baseMap.size) {
+      window.WILAYAS = Array.from(baseMap.values()).sort((a, b) => Number(a.code) - Number(b.code));
+    }
+
+    populateWilayaSelect($("orderWilaya"));
+    populateWilayaSelect($("cartWilaya"));
+    document.dispatchEvent(new CustomEvent("ecotrack:synced", { detail: data }));
+    updateModalSummary();
+    if ($("cartCheckoutModal") && !$("cartCheckoutModal").classList.contains("hidden")) {
+      updateCartCheckoutSummary();
+    }
+  }
+
+  async function syncShippingFromApi(force = true) {
+    try {
+      const qs = force ? "?refresh=1&_t=" + Date.now() : "?_t=" + Date.now();
+      const res = await fetch(`/api/shipping/public${qs}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (data && data.ok) {
+        applyShippingCatalog(data);
+      }
+    } catch {
+      // يبقي القيم المحلية في حال انقطاع الشبكة
+    }
+  }
+
   function initPixels() {
     if (CFG.metaPixelId) {
       !(function (f, b, e, v, n, t, s) {
@@ -289,7 +350,9 @@
       );
     });
     selectEl.innerHTML = opts.join("");
-    selectEl.value = prev;
+    if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
+      selectEl.value = prev;
+    }
   }
 
   function renderCategories() {
@@ -440,6 +503,7 @@
     renderProductModalContent();
     $("productModal").classList.remove("hidden");
     document.body.style.overflow = "hidden";
+    syncShippingFromApi(true);
     trackEvent("ViewContent", { content_ids: [p.id], content_name: p.title?.fr || p.title?.ar, value: p.price, currency: "DZD" });
   }
 
@@ -547,7 +611,7 @@
     const effectiveQty = bundle ? bundle.qty : qty;
     const discount = calcCouponDiscount(coupon, subtotal);
     const afterDiscount = Math.max(0, subtotal - discount);
-    const wilayaObj = findWilaya($("orderWilaya").value);
+    const wilayaObj = findWilaya($("orderWilaya")?.value);
     const deliveryInput = document.querySelector('input[name="deliveryType"]:checked');
     const deliveryType = deliveryInput ? deliveryInput.value : "home";
     const forceFree = Boolean((bundle && bundle.freeShip) || (coupon && coupon.type === "freeship"));
@@ -560,24 +624,30 @@
     if (!state.modal.product) return;
     const pr = getModalPricing();
 
-    $("homePriceLabel").textContent = pr.wilayaObj
-      ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-        ? t("free")
-        : money(pr.wilayaObj.home)
-      : "—";
-    $("deskPriceLabel").textContent = pr.wilayaObj
-      ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-        ? t("free")
-        : money(pr.wilayaObj.desk)
-      : "—";
+    if ($("homePriceLabel")) {
+      $("homePriceLabel").textContent = pr.wilayaObj
+        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
+          ? t("free")
+          : money(pr.wilayaObj.home)
+        : "—";
+    }
+    if ($("deskPriceLabel")) {
+      $("deskPriceLabel").textContent = pr.wilayaObj
+        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
+          ? t("free")
+          : money(pr.wilayaObj.desk)
+        : "—";
+    }
 
-    $("summarySubtotal").textContent = money(pr.subtotal);
-    $("summaryDiscountRow").classList.toggle("hidden", pr.discount <= 0);
-    $("summaryDiscount").textContent = `-${money(pr.discount)}`;
-    $("summaryShipping").textContent =
-      pr.shipping === null ? t("chooseWilayaMsg") : pr.shipping === 0 ? t("free") : money(pr.shipping);
-    $("summaryTotal").textContent = money(pr.total);
-    $("stickyPrice").textContent = money(pr.total);
+    if ($("summarySubtotal")) $("summarySubtotal").textContent = money(pr.subtotal);
+    if ($("summaryDiscountRow")) $("summaryDiscountRow").classList.toggle("hidden", pr.discount <= 0);
+    if ($("summaryDiscount")) $("summaryDiscount").textContent = `-${money(pr.discount)}`;
+    if ($("summaryShipping")) {
+      $("summaryShipping").textContent =
+        pr.shipping === null ? t("chooseWilayaMsg") : pr.shipping === 0 ? t("free") : money(pr.shipping);
+    }
+    if ($("summaryTotal")) $("summaryTotal").textContent = money(pr.total);
+    if ($("stickyPrice")) $("stickyPrice").textContent = money(pr.total);
   }
 
   function addToCart(product, qty = 1, color = null, size = null, customTotal = null) {
@@ -669,7 +739,7 @@
     const subtotal = state.cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
     const discount = calcCouponDiscount(state.cartCoupon, subtotal);
     const afterDiscount = Math.max(0, subtotal - discount);
-    const wilayaObj = findWilaya($("cartWilaya").value);
+    const wilayaObj = findWilaya($("cartWilaya")?.value);
     const deliveryInput = document.querySelector('input[name="cartDelivery"]:checked');
     const deliveryType = deliveryInput ? deliveryInput.value : "home";
     const forceFree = Boolean(state.cartCoupon && state.cartCoupon.type === "freeship");
@@ -680,22 +750,28 @@
 
   function updateCartCheckoutSummary() {
     const pr = getCartCheckoutPricing();
-    $("cartHomePrice").textContent = pr.wilayaObj
-      ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-        ? t("free")
-        : money(pr.wilayaObj.home)
-      : "—";
-    $("cartDeskPrice").textContent = pr.wilayaObj
-      ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-        ? t("free")
-        : money(pr.wilayaObj.desk)
-      : "—";
+    if ($("cartHomePrice")) {
+      $("cartHomePrice").textContent = pr.wilayaObj
+        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
+          ? t("free")
+          : money(pr.wilayaObj.home)
+        : "—";
+    }
+    if ($("cartDeskPrice")) {
+      $("cartDeskPrice").textContent = pr.wilayaObj
+        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
+          ? t("free")
+          : money(pr.wilayaObj.desk)
+        : "—";
+    }
 
-    $("cartOrderSummary").innerHTML = `
-      <div class="summary-line"><span>${escapeHtml(t("subtotal"))}</span><span>${escapeHtml(money(pr.subtotal))}</span></div>
-      ${pr.discount > 0 ? `<div class="summary-line discount"><span>${escapeHtml(t("discount"))}</span><span>-${escapeHtml(money(pr.discount))}</span></div>` : ""}
-      <div class="summary-line"><span>${escapeHtml(t("shipping"))}</span><span>${escapeHtml(pr.shipping === null ? t("chooseWilayaMsg") : pr.shipping === 0 ? t("free") : money(pr.shipping))}</span></div>
-      <div class="summary-line total"><strong>${escapeHtml(t("total"))}</strong><strong>${escapeHtml(money(pr.total))}</strong></div>`;
+    if ($("cartOrderSummary")) {
+      $("cartOrderSummary").innerHTML = `
+        <div class="summary-line"><span>${escapeHtml(t("subtotal"))}</span><span>${escapeHtml(money(pr.subtotal))}</span></div>
+        ${pr.discount > 0 ? `<div class="summary-line discount"><span>${escapeHtml(t("discount"))}</span><span>-${escapeHtml(money(pr.discount))}</span></div>` : ""}
+        <div class="summary-line"><span>${escapeHtml(t("shipping"))}</span><span>${escapeHtml(pr.shipping === null ? t("chooseWilayaMsg") : pr.shipping === 0 ? t("free") : money(pr.shipping))}</span></div>
+        <div class="summary-line total"><strong>${escapeHtml(t("total"))}</strong><strong>${escapeHtml(money(pr.total))}</strong></div>`;
+    }
   }
 
   async function finalizeOrder(order) {
@@ -705,8 +781,8 @@
 
     try {
       await sendOrderToD1(order);
-    } catch {
-      showToast("تم حفظ الطلب محلياً، تعذر الاتصال بقاعدة البيانات حالياً");
+    } catch (err) {
+      showToast(`تم حفظ الطلب محلياً (${err && err.message ? err.message : "خطأ في الاتصال"})`);
     }
 
     sendToGoogleSheets(order);
@@ -1025,6 +1101,7 @@
       updateCartCheckoutSummary();
       $("cartCheckoutModal").classList.remove("hidden");
       document.body.style.overflow = "hidden";
+      syncShippingFromApi(true);
     });
 
     $("closeCartCheckout")?.addEventListener("click", () => {
@@ -1106,4 +1183,5 @@
   initPixels();
   applyLanguage();
   bindEvents();
+  syncShippingFromApi(true);
 })();
