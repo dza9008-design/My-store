@@ -1,7 +1,12 @@
-function jsonRes(data, status = 200) {
+const enc = new TextEncoder();
+
+function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -11,6 +16,104 @@ function isAuthorized(request, env) {
   return key === env.ADMIN_KEY;
 }
 
+function b64UrlEncode(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
+function b64UrlDecode(str) {
+  const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
+  const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function signJwt(payload, secret) {
+  const header = b64UrlEncode(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const body = b64UrlEncode(enc.encode(JSON.stringify(payload)));
+  const data = `${header}.${body}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return `${data}.${b64UrlEncode(new Uint8Array(sig))}`;
+}
+
+async function verifyJwt(token, secret) {
+  if (!token || !secret) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const data = `${parts[0]}.${parts[1]}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+  const ok = await crypto.subtle.verify("HMAC", key, b64UrlDecode(parts[2]), enc.encode(data));
+  if (!ok) return null;
+  const payload = JSON.parse(new TextDecoder().decode(b64UrlDecode(parts[1])));
+  if (payload.exp && Date.now() > payload.exp) return null;
+  return payload;
+}
+
+function getCookie(req, name) {
+  const raw = req.headers.get("Cookie") || "";
+  const hit = raw
+    .split(";")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + "="));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : "";
+}
+
+function getAllowedDevices(env) {
+  return String(env.ALLOWED_DEVICES || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function isAdminRequest(request, env) {
+  if (!env.ADMIN_EMAIL && !env.ADMIN_JWT_SECRET) {
+    return isAuthorized(request, env);
+  }
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : getCookie(request, "ce_admin_token");
+  const payload = await verifyJwt(token, env.ADMIN_JWT_SECRET);
+  if (!payload) return false;
+
+  const expectedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
+  if (expectedEmail && String(payload.email || "").trim().toLowerCase() !== expectedEmail) {
+    return false;
+  }
+
+  const allowedDevices = getAllowedDevices(env);
+  if (allowedDevices.length && !allowedDevices.includes(String(payload.deviceId || "").trim())) {
+    return false;
+  }
+
+  return true;
+}
+
+function parseJsonField(val, fallback) {
+  if (Array.isArray(val) || (val && typeof val === "object")) return val;
+  if (typeof val === "string" && val.trim()) {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -18,123 +121,202 @@ export default {
 
     if (path === "/api/health") {
       const res = await env.DB.prepare("SELECT 1 AS ok").first();
-      return jsonRes(res);
+      return jsonRes(res || { ok: 1 });
     }
 
-    // ===== المنتجات =====
-    if (path === "/api/products" && request.method === "GET") {
-      const includeAll = url.searchParams.get("all") === "1";
-      const sql = includeAll
-        ? "SELECT * FROM products ORDER BY created_at DESC"
-        : "SELECT * FROM products WHERE is_active = 1 ORDER BY created_at DESC";
-      const { results } = await env.DB.prepare(sql).all();
-      return jsonRes({ products: results || [] });
+    // تسجيل دخول المدير (الإيميل + ADMIN_KEY + deviceId)
+    if (path === "/api/admin/login" && request.method === "POST") {
+      const { email = "", adminKey = "", deviceId = "" } = await request.json().catch(() => ({}));
+      const expectedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
+      if (!expectedEmail || String(email).trim().toLowerCase() !== expectedEmail) {
+        return jsonRes({ error: "Unauthorized email" }, 401);
+      }
+      if (!env.ADMIN_KEY || String(adminKey) !== env.ADMIN_KEY) {
+        return jsonRes({ error: "Unauthorized key" }, 401);
+      }
+      const allowedDevices = getAllowedDevices(env);
+      const cleanDeviceId = String(deviceId || "").trim();
+      if (allowedDevices.length && !allowedDevices.includes(cleanDeviceId)) {
+        return jsonRes({ error: "Unauthorized device" }, 403);
+      }
+      if (!env.ADMIN_JWT_SECRET) {
+        return jsonRes({ error: "Missing ADMIN_JWT_SECRET" }, 500);
+      }
+
+      const maxAge = 7 * 86400;
+      const token = await signJwt(
+        { email: expectedEmail, deviceId: cleanDeviceId, exp: Date.now() + maxAge * 1000 },
+        env.ADMIN_JWT_SECRET
+      );
+
+      return jsonRes(
+        { ok: true, token, email: expectedEmail },
+        200,
+        {
+          "Set-Cookie": `ce_admin_token=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`,
+        }
+      );
     }
 
-    if (path === "/api/products" && request.method === "POST") {
-      if (!isAuthorized(request, env)) return jsonRes({ error: "Unauthorized" }, 401);
-      const body = await request.json();
-      const id = String(body.id || `prod-${Date.now()}`);
-      await env.DB.prepare(
-        `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
-      )
-        .bind(
-          id,
-          String(body.title || ""),
-          String(body.category || "bags"),
-          Number(body.price || 0),
-          Number(body.old_price ?? body.oldPrice ?? 0),
-          Number(body.stock ?? 0),
-          String(body.description || ""),
-          JSON.stringify(Array.isArray(body.images) ? body.images : []),
-          Number(body.is_active ?? 1)
-        )
-        .run();
-      return jsonRes({ ok: true, id }, 201);
+    if (path === "/api/admin/session" && request.method === "GET") {
+      const ok = await isAdminRequest(request, env);
+      return jsonRes({ authenticated: ok }, ok ? 200 : 401);
     }
 
-    if (path.startsWith("/api/products/")) {
-      const id = decodeURIComponent(path.replace("/api/products/", ""));
+    if (path === "/api/admin/logout" && request.method === "POST") {
+      return jsonRes(
+        { ok: true },
+        200,
+        {
+          "Set-Cookie": "ce_admin_token=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
+        }
+      );
+    }
 
-      if (request.method === "PUT") {
-        if (!isAuthorized(request, env)) return jsonRes({ error: "Unauthorized" }, 401);
-        const body = await request.json();
+    // المنتجات
+    if (path === "/api/products") {
+      if (request.method === "GET") {
+        const includeAll = url.searchParams.get("all") === "1";
+        if (includeAll && !(await isAdminRequest(request, env))) {
+          return jsonRes({ error: "Unauthorized" }, 401);
+        }
+        const stmt = includeAll
+          ? env.DB.prepare("SELECT * FROM products ORDER BY rowid DESC")
+          : env.DB.prepare("SELECT * FROM products WHERE is_active = 1 ORDER BY rowid DESC");
+        const { results } = await stmt.all();
+        const products = (results || []).map((r) => ({
+          ...r,
+          images: parseJsonField(r.images_json, []),
+        }));
+        return jsonRes({ products });
+      }
+
+      if (request.method === "POST") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const body = await request.json().catch(() => ({}));
+        const id = String(body.id || `prod-${Date.now()}`).trim();
+        const images = Array.isArray(body.images) ? body.images : [];
         await env.DB.prepare(
-          `UPDATE products
-           SET title = ?1, category = ?2, price = ?3, old_price = ?4, stock = ?5,
-               description = ?6, images_json = ?7, is_active = ?8
-           WHERE id = ?9`
+          `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
           .bind(
-            String(body.title || ""),
+            id,
+            String(body.title || id),
             String(body.category || "bags"),
             Number(body.price || 0),
-            Number(body.old_price ?? body.oldPrice ?? 0),
-            Number(body.stock ?? 0),
+            Number(body.old_price || 0),
+            Number(body.stock || 0),
             String(body.description || ""),
-            JSON.stringify(Array.isArray(body.images) ? body.images : []),
+            JSON.stringify(images),
+            Number(body.is_active ?? 1)
+          )
+          .run();
+        return jsonRes({ ok: true, id }, 201);
+      }
+    }
+
+    const prodMatch = path.match(/^\/api\/products\/([^/]+)$/);
+    if (prodMatch) {
+      const id = decodeURIComponent(prodMatch[1]);
+      if (request.method === "PUT") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const body = await request.json().catch(() => ({}));
+        const images = Array.isArray(body.images) ? body.images : [];
+        await env.DB.prepare(
+          `UPDATE products
+           SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?
+           WHERE id = ?`
+        )
+          .bind(
+            String(body.title || id),
+            String(body.category || "bags"),
+            Number(body.price || 0),
+            Number(body.old_price || 0),
+            Number(body.stock || 0),
+            String(body.description || ""),
+            JSON.stringify(images),
             Number(body.is_active ?? 1),
             id
           )
           .run();
         return jsonRes({ ok: true, id });
       }
-
       if (request.method === "DELETE") {
-        if (!isAuthorized(request, env)) return jsonRes({ error: "Unauthorized" }, 401);
-        await env.DB.prepare("DELETE FROM products WHERE id = ?1").bind(id).run();
-        return jsonRes({ ok: true, deleted: id });
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
+        return jsonRes({ ok: true, id });
       }
     }
 
-    // ===== الطلبات =====
-    if (path === "/api/orders" && request.method === "GET") {
-      if (!isAuthorized(request, env)) return jsonRes({ error: "Unauthorized" }, 401);
-      const { results } = await env.DB
-        .prepare("SELECT * FROM orders ORDER BY created_at DESC")
-        .all();
-      return jsonRes({ orders: results || [] });
-    }
+    // الطلبات
+    if (path === "/api/orders") {
+      if (request.method === "GET") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const { results } = await env.DB.prepare("SELECT * FROM orders ORDER BY rowid DESC").all();
+        const orders = (results || []).map((r) => ({
+          ...r,
+          items: parseJsonField(r.items_json, []),
+        }));
+        return jsonRes({ orders });
+      }
 
-    if (path === "/api/orders" && request.method === "POST") {
-      const body = await request.json();
-      const id = String(body.id || `DZ-${Date.now().toString().slice(-6)}`);
-      const c = body.customer || {};
-      const customerName = String(c.name || body.customer_name || "");
-      const phone = String(c.phone || body.phone || "");
-      const wilaya = String(
-        c.wilayaName
-          ? `${c.wilayaCode || ""} - ${c.wilayaName}`.trim()
-          : body.wilaya || ""
-      );
-
-      await env.DB.prepare(
-        `INSERT INTO orders (id, customer_name, phone, wilaya, delivery_type, items_json, total, status)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`
-      )
-        .bind(
-          id,
-          customerName,
-          phone,
-          wilaya,
-          String(body.deliveryType || body.delivery_type || "home"),
-          JSON.stringify(body.items || []),
-          Number(body.total || 0),
-          String(body.status || "pending")
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const id = String(body.id || `DZ-${Date.now().toString().slice(-6)}`).trim();
+        const customer = body.customer || {};
+        const items = Array.isArray(body.items) ? body.items : [];
+        await env.DB.prepare(
+          `INSERT INTO orders (id, customer_name, phone, wilaya, commune, delivery_type, items_json, subtotal, discount, shipping, total, status, carrier, tracking, coupon, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run();
-      return jsonRes({ ok: true, id }, 201);
+          .bind(
+            id,
+            String(customer.name || ""),
+            String(customer.phone || ""),
+            `${customer.wilayaCode || ""} - ${customer.wilayaName || ""}`.trim(),
+            String(customer.commune || ""),
+            String(body.deliveryType || "home"),
+            JSON.stringify(items),
+            Number(body.subtotal || body.total || 0),
+            Number(body.discount || 0),
+            Number(body.shipping || 0),
+            Number(body.total || 0),
+            String(body.status || "جديد"),
+            String(body.carrier || ""),
+            String(body.tracking || ""),
+            String(body.coupon || ""),
+            String(body.createdAt || new Date().toLocaleString("fr-DZ"))
+          )
+          .run();
+        return jsonRes({ ok: true, id }, 201);
+      }
     }
 
-    if (path.startsWith("/api/orders/") && request.method === "PATCH") {
-      if (!isAuthorized(request, env)) return jsonRes({ error: "Unauthorized" }, 401);
-      const id = decodeURIComponent(path.replace("/api/orders/", ""));
-      const body = await request.json();
-      await env.DB.prepare("UPDATE orders SET status = ?1 WHERE id = ?2")
-        .bind(String(body.status || "pending"), id)
-        .run();
-      return jsonRes({ ok: true, id });
+    const ordMatch = path.match(/^\/api\/orders\/([^/]+)$/);
+    if (ordMatch) {
+      const id = decodeURIComponent(ordMatch[1]);
+      if (request.method === "PATCH") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const body = await request.json().catch(() => ({}));
+        if (body.status !== undefined) {
+          await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?").bind(String(body.status), id).run();
+        }
+        return jsonRes({ ok: true, id });
+      }
+      if (request.method === "DELETE") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        await env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id).run();
+        return jsonRes({ ok: true, id });
+      }
+    }
+
+    // حجب لوحة التحكم عن غير المصرّح لهم
+    if (path === "/admin.html" || path === "/admin") {
+      const ok = await isAdminRequest(request, env);
+      if (!ok) {
+        return new Response("Forbidden — Authorized Admin Only", { status: 403 });
+      }
     }
 
     return env.ASSETS.fetch(request);
