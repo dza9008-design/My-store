@@ -256,7 +256,6 @@
       <button type="button" class="modal-close" id="closeProductModal" aria-label="إغلاق">×</button>
 
       <div class="product-modal-grid">
-        <!-- معرض الصور -->
         <div class="product-gallery">
           <div class="gallery-main">
             <img id="modalMainImage" src="" alt="" />
@@ -266,7 +265,6 @@
           <div class="product-highlights" id="modalHighlights"></div>
         </div>
 
-        <!-- التفاصيل ونموذج الطلب السريع -->
         <div class="product-details">
           <div class="meta-row">
             <span class="category-tag" id="modalCategory"></span>
@@ -274,7 +272,6 @@
           </div>
 
           <h2 id="modalTitle"></h2>
-
           <div class="rating-row" id="modalRating"></div>
 
           <div class="price-row">
@@ -284,7 +281,6 @@
 
           <p class="product-description" id="modalDescription"></p>
 
-          <!-- المتغيرات: الألوان والمقاسات -->
           <div class="variant-group hidden" id="modalColorsGroup">
             <label data-i18n="chooseColor">اختر اللون:</label>
             <div class="color-options" id="modalColors"></div>
@@ -295,13 +291,11 @@
             <div class="size-options" id="modalSizes"></div>
           </div>
 
-          <!-- الباقات وعروض الكميات -->
           <div class="variant-group hidden" id="modalBundlesGroup">
             <label data-i18n="chooseBundle">اختر العرض (وفّر أكثر):</label>
             <div class="bundles-list" id="modalBundles"></div>
           </div>
 
-          <!-- نموذج الطلب المباشر للدفع عند الاستلام -->
           <form class="cod-form" id="codOrderForm" novalidate>
             <div class="cod-form-head">
               <strong data-i18n="quickOrderTitle">⚡ للطلب السريع، املأ الاستمارة أدناه</strong>
@@ -325,7 +319,7 @@
               </div>
 
               <div class="form-field">
-                <label for="orderCommune" data-i18n="commune">البلدية / العنوان *</label>
+                <label for="orderCommune" data-i18n="commune">البلدية *</label>
                 <select id="orderCommune" required>
                   <option value="">اختر البلدية</option>
                 </select>
@@ -384,12 +378,10 @@
             </div>
           </form>
 
-          <!-- تقييمات المنتج -->
           <div class="modal-reviews" id="modalReviews"></div>
         </div>
       </div>
 
-      <!-- شريط الشراء الثابت للهاتف -->
       <div class="sticky-buy-bar" id="modalStickyBar">
         <div>
           <small data-i18n="total">الإجمالي</small>
@@ -407,22 +399,18 @@
       <h2 data-i18n="cartTitle">سلة التسوق</h2>
       <button type="button" class="modal-close static" id="closeCartBtn" aria-label="إغلاق">×</button>
     </div>
-
     <div class="drawer-body" id="cartItems"></div>
-
     <div class="drawer-foot">
       <div class="coupon-row">
         <input type="text" id="cartCouponInput" placeholder="كود الخصم (اختياري)" data-i18n-placeholder="couponPh" />
         <button type="button" class="btn btn-outline btn-sm" id="applyCartCoupon" data-i18n="apply">تطبيق</button>
       </div>
       <p class="coupon-msg hidden" id="cartCouponMsg"></p>
-
       <div class="order-summary compact">
         <div class="summary-line"><span data-i18n="subtotal">المجموع الفرعي</span><span id="cartSubtotal">0 دج</span></div>
         <div class="summary-line discount hidden" id="cartDiscountRow"><span data-i18n="discount">الخصم</span><span id="cartDiscount">0 دج</span></div>
         <div class="summary-line total"><strong data-i18n="totalBeforeShip">الإجمالي قبل التوصيل</strong><strong id="cartTotal">0 دج</strong></div>
       </div>
-
       <button type="button" class="btn btn-primary btn-block" id="cartCheckoutBtn" data-i18n="completeOrder">إتمام الطلب</button>
     </div>
   </aside>
@@ -446,7 +434,7 @@
           <select id="cartWilaya" required></select>
         </div>
         <div class="form-field">
-          <label for="cartCommune" data-i18n="commune">البلدية / العنوان *</label>
+          <label for="cartCommune" data-i18n="commune">البلدية *</label>
           <select id="cartCommune" required>
             <option value="">اختر البلدية</option>
           </select>
@@ -506,116 +494,95 @@
     </svg>
   </a>
 
-  <!-- إشعار منبثق -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js"></script>
   <script src="app.js"></script>
   <script>
-    (async function bindEcoTrackCheckoutSync() {
-      try {
-        const res = await fetch("/api/shipping/public");
-        const data = await res.json().catch(() => ({}));
-        if (!data || !data.ok) return;
+    (function bindEcoTrackCheckoutSync() {
+      function hasStopDesk(c) {
+        return Boolean(c?.has_stop_desk === 1 || c?.has_stop_desk === true || c?.is_stop_desk === 1 || c?.stop_desk === 1);
+      }
 
-        const rawWilayas = Array.isArray(data.wilayas) ? data.wilayas : (data.wilayas?.data || []);
-        const rawCommunes = Array.isArray(data.communes) ? data.communes : (data.communes?.data || []);
-        const fees = data.fees && typeof data.fees === "object" ? data.fees : {};
+      function wirePair({ wilayaEl, communeEl, radioName, homeLbl, deskLbl, noticeEl }) {
+        if (!wilayaEl || !communeEl) return;
 
-        function getFees(code) {
-          const k2 = String(code || "").padStart(2, "0");
-          const f = fees[k2] || fees[String(Number(code))] || {};
-          return {
-            home: Number(f.tarif ?? f.home ?? f.domicile ?? 600) || 600,
-            desk: Number(f.tarif_stopdesk ?? f.desk ?? f.stop_desk ?? 400) || 400,
-          };
+        function fillCommunes() {
+          const codeNum = String(Number(wilayaEl.value || 0));
+          const list = Array.isArray(window.COMMUNES)
+            ? window.COMMUNES.filter((c) => String(Number(c.wilaya_id ?? c.code_wilaya ?? 0)) === codeNum)
+            : [];
+
+          const prev = communeEl.value;
+          const opts = [`<option value="">اختر البلدية</option>`];
+          list.forEach((c) => {
+            const name = c.nom || c.name || c.commune_name || "";
+            if (!name) return;
+            const sd = hasStopDesk(c) ? "1" : "0";
+            opts.push(`<option value="${name}" data-stopdesk="${sd}">${name}</option>`);
+          });
+          communeEl.innerHTML = opts.join("");
+          if (prev && Array.from(communeEl.options).some((o) => o.value === prev)) {
+            communeEl.value = prev;
+          }
+          syncRule();
         }
 
-        function hasStopDesk(c) {
-          return Boolean(c?.has_stop_desk === 1 || c?.has_stop_desk === true || c?.is_stop_desk === 1 || c?.stop_desk === 1);
+        function syncRule() {
+          const code = String(wilayaEl.value || "").padStart(2, "0");
+          const wObj = (window.WILAYAS || []).find((w) => String(w.code).padStart(2, "0") === code);
+          if (homeLbl && wObj) homeLbl.textContent = `${Number(wObj.home || 0).toLocaleString("fr-DZ")} دج`;
+          if (deskLbl && wObj) deskLbl.textContent = `${Number(wObj.desk || 0).toLocaleString("fr-DZ")} دج`;
+
+          const opt = communeEl.options[communeEl.selectedIndex];
+          const supportsDesk = opt ? opt.dataset.stopdesk === "1" : true;
+          const radios = Array.from(document.querySelectorAll(`input[name="${radioName}"]`));
+          const homeRadio = radios.find((r) => r.value === "home");
+          const deskRadio = radios.find((r) => r.value === "desk");
+
+          if (deskRadio) deskRadio.disabled = !supportsDesk;
+          if (!supportsDesk && deskRadio?.checked) {
+            if (homeRadio) homeRadio.checked = true;
+            if (noticeEl) noticeEl.classList.remove("hidden");
+            homeRadio?.dispatchEvent(new Event("change", { bubbles: true }));
+          } else if (noticeEl) {
+            noticeEl.classList.add("hidden");
+          }
         }
 
-        function wirePair({ wilayaEl, communeEl, radioName, homeLbl, deskLbl, noticeEl, shipSummaryEl, totalSummaryEl, subSummaryEl, discSummaryEl }) {
-          if (!wilayaEl || !communeEl) return;
-
-          if (rawWilayas.length) {
-            const current = wilayaEl.value;
-            wilayaEl.innerHTML = rawWilayas.map((w) => {
-              const code = String(w.wilaya_id || w.code || w.id || "").padStart(2, "0");
-              const name = w.name || w.wilaya_name || code;
-              return `<option value="${code}">${code} - ${name}</option>`;
-            }).join("");
-            if (current) wilayaEl.value = current;
+        wilayaEl.addEventListener("change", fillCommunes);
+        communeEl.addEventListener("change", syncRule);
+        document.addEventListener("ecotrack:synced", () => {
+          const cur = wilayaEl.value;
+          if (Array.isArray(window.WILAYAS) && window.WILAYAS.length) {
+            const opts = [`<option value="">--</option>`];
+            window.WILAYAS.forEach((w) => {
+              opts.push(`<option value="${w.code}">${w.code} — ${w.ar || w.fr}</option>`);
+            });
+            wilayaEl.innerHTML = opts.join("");
+            if (cur) wilayaEl.value = cur;
           }
-
-          function fillCommunes() {
-            const codeNum = String(Number(wilayaEl.value || 0));
-            const list = rawCommunes.filter((c) => String(Number(c.wilaya_id ?? c.code_wilaya ?? 0)) === codeNum);
-            communeEl.innerHTML = list.map((c) => {
-              const name = c.nom || c.name || c.commune_name || "";
-              const sd = hasStopDesk(c) ? "1" : "0";
-              return `<option value="${name}" data-stopdesk="${sd}">${name}</option>`;
-            }).join("");
-            syncPricingAndRule();
-          }
-
-          function syncPricingAndRule() {
-            const f = getFees(wilayaEl.value);
-            if (homeLbl) homeLbl.textContent = `${f.home.toLocaleString("fr-DZ")} دج`;
-            if (deskLbl) deskLbl.textContent = `${f.desk.toLocaleString("fr-DZ")} دج`;
-
-            const opt = communeEl.options[communeEl.selectedIndex];
-            const supportsDesk = opt ? opt.dataset.stopdesk === "1" : false;
-            const radios = Array.from(document.querySelectorAll(`input[name="${radioName}"]`));
-            const homeRadio = radios.find((r) => r.value === "home");
-            const deskRadio = radios.find((r) => r.value === "desk");
-
-            if (deskRadio) deskRadio.disabled = !supportsDesk;
-            if (!supportsDesk && deskRadio?.checked) {
-              if (homeRadio) homeRadio.checked = true;
-              if (noticeEl) noticeEl.classList.remove("hidden");
-            } else if (noticeEl) {
-              noticeEl.classList.add("hidden");
-            }
-
-            const shipping = (deskRadio?.checked && supportsDesk) ? f.desk : f.home;
-            if (shipSummaryEl) shipSummaryEl.textContent = `${shipping.toLocaleString("fr-DZ")} دج`;
-            if (subSummaryEl && totalSummaryEl) {
-              const sub = Number(String(subSummaryEl.textContent || "0").replace(/\D/g, "")) || 0;
-              const disc = discSummaryEl ? (Number(String(discSummaryEl.textContent || "0").replace(/\D/g, "")) || 0) : 0;
-              const total = Math.max(0, sub - disc + shipping);
-              totalSummaryEl.textContent = `${total.toLocaleString("fr-DZ")} دج`;
-            }
-          }
-
-          wilayaEl.addEventListener("change", fillCommunes);
-          communeEl.addEventListener("change", syncPricingAndRule);
-          document.querySelectorAll(`input[name="${radioName}"]`).forEach((r) => r.addEventListener("change", syncPricingAndRule));
           fillCommunes();
-        }
-
-        wirePair({
-          wilayaEl: document.getElementById("orderWilaya"),
-          communeEl: document.getElementById("orderCommune"),
-          radioName: "deliveryType",
-          homeLbl: document.getElementById("homePriceLabel"),
-          deskLbl: document.getElementById("deskPriceLabel"),
-          noticeEl: document.getElementById("orderStopdeskNotice"),
-          shipSummaryEl: document.getElementById("summaryShipping"),
-          subSummaryEl: document.getElementById("summarySubtotal"),
-          discSummaryEl: document.getElementById("summaryDiscount"),
-          totalSummaryEl: document.getElementById("summaryTotal"),
         });
+      }
 
-        wirePair({
-          wilayaEl: document.getElementById("cartWilaya"),
-          communeEl: document.getElementById("cartCommune"),
-          radioName: "cartDelivery",
-          homeLbl: document.getElementById("cartHomePrice"),
-          deskLbl: document.getElementById("cartDeskPrice"),
-          noticeEl: document.getElementById("cartStopdeskNotice"),
-        });
-      } catch {}
+      wirePair({
+        wilayaEl: document.getElementById("orderWilaya"),
+        communeEl: document.getElementById("orderCommune"),
+        radioName: "deliveryType",
+        homeLbl: document.getElementById("homePriceLabel"),
+        deskLbl: document.getElementById("deskPriceLabel"),
+        noticeEl: document.getElementById("orderStopdeskNotice"),
+      });
+
+      wirePair({
+        wilayaEl: document.getElementById("cartWilaya"),
+        communeEl: document.getElementById("cartCommune"),
+        radioName: "cartDelivery",
+        homeLbl: document.getElementById("cartHomePrice"),
+        deskLbl: document.getElementById("cartDeskPrice"),
+        noticeEl: document.getElementById("cartStopdeskNotice"),
+      });
     })();
   </script>
 </body>
