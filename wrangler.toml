@@ -4,6 +4,7 @@ compatibility_date = "2026-12-25"
 
 [assets]
 directory = "."
+run_worker_first = ["/admin.html", "/admin"]
 
 [[d1_databases]]
 binding = "DB"
