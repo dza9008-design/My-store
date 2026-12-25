@@ -844,6 +844,7 @@
       const normStatus = (s) => (!s || s.includes("جديد") || s === "pending") ? "جديد" : s;
 
       let memoryToken = "";
+      let pollTimer = null;
       try { memoryToken = sessionStorage.getItem(K.JWT) || ""; } catch {}
 
       function setToken(tok) {
@@ -854,7 +855,22 @@
         } catch {}
       }
 
+      function stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+
+      function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(() => {
+          if (document.visibilityState !== "visible") return;
+          if (!$("appShell") || $("appShell").classList.contains("hidden")) return;
+          if (state.view !== "orders" && state.view !== "overview") return;
+          syncFromD1(false, true);
+        }, 10000);
+      }
+
       function showAuthGate(errMsg = "") {
+        stopPolling();
         $("appShell").classList.add("hidden");
         $("bottomNav").classList.add("hidden");
         $("authGate").classList.remove("hidden");
@@ -867,12 +883,19 @@
         $("authGate").classList.add("hidden");
         $("appShell").classList.remove("hidden");
         $("bottomNav").classList.remove("hidden");
+        startPolling();
       }
 
       async function d1Request(path, options = {}) {
-        const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+        const headers = {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          ...(options.headers || {}),
+        };
         if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
-        const res = await fetch(path, { ...options, headers, credentials: "include" });
+        const sep = path.includes("?") ? "&" : "?";
+        const url = options.method === "GET" || !options.method ? `${path}${sep}_t=${Date.now()}` : path;
+        const res = await fetch(url, { ...options, headers, cache: "no-store", credentials: "include" });
         if (res.status === 401 || res.status === 403) {
           setToken("");
           showAuthGate("انتهت الجلسة أو غير مصرّح. سجّل الدخول مجدداً.");
@@ -1004,8 +1027,9 @@
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
       }
 
-      async function syncFromD1(notify = false) {
+      async function syncFromD1(notify = false, silentAlert = false) {
         try {
+          const prevIds = new Set(state.orders.map((o) => o.id));
           const [prodRes, ordRes] = await Promise.all([
             d1Request("/api/products?all=1", { method: "GET" }),
             d1Request("/api/orders", { method: "GET" }),
@@ -1015,8 +1039,11 @@
             save(K.PRODS, state.products);
           }
           if (Array.isArray(ordRes.orders)) {
-            state.orders = ordRes.orders.map(normalizeD1Order);
+            const nextOrders = ordRes.orders.map(normalizeD1Order);
+            const newArrivals = silentAlert ? nextOrders.filter((o) => !prevIds.has(o.id)).length : 0;
+            state.orders = nextOrders;
             save(K.ORDERS, state.orders);
+            if (newArrivals > 0) toast(`🔔 وصل طلب جديد (${newArrivals})`);
           }
           renderCurrent();
           if (notify) toast(`تم التحديث: ${state.orders.length} طلب`);
@@ -1027,7 +1054,7 @@
         try {
           const headers = {};
           if (memoryToken) headers["Authorization"] = `Bearer ${memoryToken}`;
-          const res = await fetch("/api/admin/session", { method: "GET", headers, credentials: "include" });
+          const res = await fetch(`/api/admin/session?_t=${Date.now()}`, { method: "GET", headers, cache: "no-store", credentials: "include" });
           if (!res.ok) { showAuthGate(""); return; }
           showAppShell();
           renderCurrent();
@@ -1112,7 +1139,7 @@
           wList.forEach((item) => {
             const code = String(item.wilaya_id || item.code || item.id || "").padStart(2, "0");
             if (!code || code === "00") return;
-            const prev = map.get(code) || { code, ar: item.name || item.wilaya_name || code, fr: item.name || code, home: 600, desk: 400 };
+            const prev = map.get(code) || { code, ar: item.name || item.wilaya_name || code, fr: item.name || item.wilaya_name || code, home: 600, desk: 400 };
             const feeEntry = feesObj[code] || feesObj[String(Number(code))] || {};
             map.set(code, {
               ...prev,
