@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const CFG = window.STORE_CONFIG;
+  const CFG = window.STORE_CONFIG || {};
   const KEYS = {
     CART: "dzstore_cart",
     ORDERS: "dzstore_orders",
@@ -48,8 +48,8 @@
   }
 
   function t(key, vars = {}) {
-    const dict = window.I18N[state.lang] || window.I18N.ar;
-    let str = dict[key] ?? window.I18N.ar[key] ?? key;
+    const dict = (window.I18N && window.I18N[state.lang]) || (window.I18N && window.I18N.ar) || {};
+    let str = dict[key] ?? (window.I18N && window.I18N.ar && window.I18N.ar[key]) ?? key;
     Object.keys(vars).forEach((k) => {
       str = str.replaceAll(`{${k}}`, vars[k]);
     });
@@ -75,12 +75,12 @@
   }
 
   function getCategoryName(id) {
-    const cat = window.CATEGORIES.find((c) => c.id === id);
+    const cat = (window.CATEGORIES || []).find((c) => c.id === id);
     return cat ? cat[state.lang] : id;
   }
 
   function findWilaya(code) {
-    return window.WILAYAS.find((w) => w.code === code) || null;
+    return (window.WILAYAS || []).find((w) => w.code === code) || null;
   }
 
   function normalizePhone(val) {
@@ -101,7 +101,7 @@
   function findCoupon(codeRaw) {
     const code = String(codeRaw || "").trim().toUpperCase();
     if (!code) return null;
-    return window.COUPONS.find((c) => c.code.toUpperCase() === code) || null;
+    return (window.COUPONS || []).find((c) => c.code.toUpperCase() === code) || null;
   }
 
   function computeShipping(afterDiscount, wilayaObj, deliveryType, forceFree = false) {
@@ -118,13 +118,14 @@
   let toastTimer;
   function showToast(msg) {
     const el = $("toast");
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
-  // تتبع Meta / TikTok Pixel (يعمل تلقائياً عند إضافة المعرفات في data.js)
+  // تتبع Meta / TikTok Pixel
   function initPixels() {
     if (CFG.metaPixelId) {
       !(function (f, b, e, v, n, t, s) {
@@ -173,44 +174,86 @@
         body: JSON.stringify(order),
       });
     } catch {
-      // يبقى الطلب محفوظاً محلياً وفي رسالة واتساب
+      // يبقى الطلب محفوظاً محلياً وفي D1/واتساب
     }
+  }
+
+  async function sendOrderToD1(order) {
+    const payload = {
+      id: order.id,
+      created_at: order.createdAt,
+      status: "جديد",
+      customer_name: order.customer.name,
+      phone: order.customer.phone,
+      wilaya: `${order.customer.wilayaCode} - ${order.customer.wilayaName}`,
+      commune: order.customer.commune,
+      delivery_type: order.deliveryType || "home",
+      coupon: order.coupon || "",
+      items_json: JSON.stringify(order.items || []),
+      subtotal: Number(order.subtotal || 0),
+      discount: Number(order.discount || 0),
+      shipping: Number(order.shipping || 0),
+      total: Number(order.total || 0),
+      customer: order.customer,
+      items: order.items || [],
+    };
+
+    const res = await fetch("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || errData.message || `HTTP ${res.status}`);
+    }
+    return res.json().catch(() => ({ ok: true }));
   }
 
   function checkCooldown() {
     const last = Number(localStorage.getItem(KEYS.LAST_ORDER) || 0);
-    const diff = Math.ceil((last + CFG.orderCooldownSeconds * 1000 - Date.now()) / 1000);
+    const cd = Number(CFG.orderCooldownSeconds || 20);
+    const diff = Math.ceil((last + cd * 1000 - Date.now()) / 1000);
     return diff > 0 ? diff : 0;
   }
 
   function applyBrand() {
-    $("brandLogo").textContent = CFG.brandLogo;
-    $("footerBrandLogo").textContent = CFG.brandLogo;
-    $("brandName").textContent = CFG.brandName;
-    $("footerBrandName").textContent = CFG.brandName;
-    $("heroImage").src = CFG.heroImage;
-    $("footerPhoneLink").href = `tel:${CFG.phone}`;
-    $("footerPhoneLink").textContent = CFG.phone;
-    $("footerEmail").textContent = CFG.email;
+    if ($("brandLogo")) $("brandLogo").textContent = CFG.brandLogo || "DZ";
+    if ($("footerBrandLogo")) $("footerBrandLogo").textContent = CFG.brandLogo || "DZ";
+    if ($("brandName")) $("brandName").textContent = CFG.brandName || "DZ Store";
+    if ($("footerBrandName")) $("footerBrandName").textContent = CFG.brandName || "DZ Store";
+    if ($("heroImage") && CFG.heroImage) $("heroImage").src = CFG.heroImage;
+    if ($("footerPhoneLink")) {
+      $("footerPhoneLink").href = `tel:${CFG.phone || ""}`;
+      $("footerPhoneLink").textContent = CFG.phone || "";
+    }
+    if ($("footerEmail")) $("footerEmail").textContent = CFG.email || "";
     const waGreet = buildWhatsappUrl(
       state.lang === "ar"
-        ? `مرحباً، أود الاستفسار عن منتجات ${CFG.brandName}`
-        : `Bonjour, je souhaite me renseigner sur les produits de ${CFG.brandName}`
+        ? `مرحباً، أود الاستفسار عن منتجات ${CFG.brandName || "المتجر"}`
+        : `Bonjour, je souhaite me renseigner sur les produits de ${CFG.brandName || "la boutique"}`
     );
-    $("footerWhatsappLink").href = waGreet;
-    $("floatingWhatsapp").href = waGreet;
+    if ($("footerWhatsappLink")) $("footerWhatsappLink").href = waGreet;
+    if ($("floatingWhatsapp")) $("floatingWhatsapp").href = waGreet;
   }
 
   function applyLanguage() {
     const isAr = state.lang === "ar";
     document.documentElement.lang = state.lang;
     document.documentElement.dir = isAr ? "rtl" : "ltr";
-    $("langToggle").textContent = isAr ? "FR" : "AR";
-    $("pageTitle").textContent = isAr
-      ? `${CFG.brandName} — متجر إلكتروني جزائري`
-      : `${CFG.brandName} — Boutique en ligne Algérie`;
-    $("announcementText").textContent = CFG.announcement[state.lang];
-    $("footerCopy").textContent = t("copyRight", { y: CFG.year, b: CFG.brandName });
+    if ($("langToggle")) $("langToggle").textContent = isAr ? "FR" : "AR";
+    if ($("pageTitle")) {
+      $("pageTitle").textContent = isAr
+        ? `${CFG.brandName || "DZ Store"} — متجر إلكتروني جزائري`
+        : `${CFG.brandName || "DZ Store"} — Boutique en ligne Algérie`;
+    }
+    if ($("announcementText") && CFG.announcement) {
+      $("announcementText").textContent = CFG.announcement[state.lang] || "";
+    }
+    if ($("footerCopy")) {
+      $("footerCopy").textContent = t("copyRight", { y: CFG.year || 2026, b: CFG.brandName || "DZ Store" });
+    }
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       el.textContent = t(el.dataset.i18n);
@@ -228,10 +271,10 @@
     renderReviews();
     renderFaqs();
     updateCartUI();
-    if (!$("productModal").classList.contains("hidden") && state.modal.product) {
+    if ($("productModal") && !$("productModal").classList.contains("hidden") && state.modal.product) {
       renderProductModalContent();
     }
-    if (!$("cartCheckoutModal").classList.contains("hidden")) {
+    if ($("cartCheckoutModal") && !$("cartCheckoutModal").classList.contains("hidden")) {
       updateCartCheckoutSummary();
     }
   }
@@ -240,9 +283,9 @@
     if (!selectEl) return;
     const prev = selectEl.value;
     const opts = [`<option value="">${escapeHtml(t("selectWilayaPh"))}</option>`];
-    window.WILAYAS.forEach((w) => {
+    (window.WILAYAS || []).forEach((w) => {
       opts.push(
-        `<option value="${w.code}">${w.code} — ${escapeHtml(w[state.lang])}</option>`
+        `<option value="${w.code}">${w.code} — ${escapeHtml(w[state.lang] || w.ar || w.fr)}</option>`
       );
     });
     selectEl.innerHTML = opts.join("");
@@ -250,22 +293,25 @@
   }
 
   function renderCategories() {
-    $("categoriesList").innerHTML = window.CATEGORIES.map(
-      (c) => `
+    if (!$("categoriesList")) return;
+    $("categoriesList").innerHTML = (window.CATEGORIES || [])
+      .map(
+        (c) => `
       <button type="button" class="cat-pill ${state.category === c.id ? "active" : ""}" data-cat="${c.id}">
-        ${escapeHtml(c[state.lang])}
+        ${escapeHtml(c[state.lang] || c.ar)}
       </button>`
-    ).join("");
+      )
+      .join("");
   }
 
   function getFilteredProducts() {
     const q = state.search.trim().toLowerCase();
-    let list = window.PRODUCTS.filter((p) => {
+    let list = (window.PRODUCTS || []).filter((p) => {
       if (state.category !== "all" && p.category !== state.category) return false;
       if (state.quickFilter === "offer" && getDiscountPct(p) <= 0) return false;
       if (state.quickFilter === "bestseller" && !p.bestseller) return false;
       if (q) {
-        const hay = `${p.title.ar} ${p.title.fr} ${p.description.ar} ${p.description.fr}`.toLowerCase();
+        const hay = `${p.title?.ar || ""} ${p.title?.fr || ""} ${p.description?.ar || ""} ${p.description?.fr || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -274,28 +320,29 @@
     if (state.sort === "price-asc") list.sort((a, b) => a.price - b.price);
     else if (state.sort === "price-desc") list.sort((a, b) => b.price - a.price);
     else if (state.sort === "discount") list.sort((a, b) => getDiscountPct(b) - getDiscountPct(a));
-    else if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating);
+    else if (state.sort === "rating") list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     return list;
   }
 
   function renderProducts() {
+    if (!$("productsGrid")) return;
     const list = getFilteredProducts();
-    $("productsCount").textContent = t("productsFound", { n: list.length });
-    $("emptyState").classList.toggle("hidden", list.length > 0);
+    if ($("productsCount")) $("productsCount").textContent = t("productsFound", { n: list.length });
+    if ($("emptyState")) $("emptyState").classList.toggle("hidden", list.length > 0);
     $("productsGrid").innerHTML = list
       .map((p) => {
         const pct = getDiscountPct(p);
         return `
         <article class="product-card" data-product-id="${p.id}">
           <div class="product-media" data-open="${p.id}">
-            <img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.title[state.lang])}" loading="lazy" />
+            <img src="${escapeHtml(p.images?.[0] || "")}" alt="${escapeHtml(p.title?.[state.lang] || "")}" loading="lazy" />
             ${pct > 0 ? `<span class="product-badge">-${pct}%</span>` : ""}
             ${p.bestseller ? `<span class="product-badge-best">${escapeHtml(t("bestseller"))}</span>` : ""}
           </div>
           <div class="product-body">
             <span class="product-cat">${escapeHtml(getCategoryName(p.category))}</span>
-            <h3 class="product-title" data-open="${p.id}">${escapeHtml(p.title[state.lang])}</h3>
-            <div class="product-rating"><span>★</span> ${p.rating.toFixed(1)} (${p.reviewsCount})</div>
+            <h3 class="product-title" data-open="${p.id}">${escapeHtml(p.title?.[state.lang] || "")}</h3>
+            <div class="product-rating"><span>★</span> ${Number(p.rating || 4.9).toFixed(1)} (${p.reviewsCount || 0})</div>
             <div class="product-price-row">
               <strong class="product-price">${escapeHtml(money(p.price))}</strong>
               ${p.oldPrice > p.price ? `<del class="product-old-price">${escapeHtml(money(p.oldPrice))}</del>` : ""}
@@ -311,7 +358,8 @@
   }
 
   function renderOffers() {
-    const deals = window.PRODUCTS.filter((p) => (p.bundles && p.bundles.length > 1) || getDiscountPct(p) >= 20).slice(0, 3);
+    if (!$("offersGrid")) return;
+    const deals = (window.PRODUCTS || []).filter((p) => (p.bundles && p.bundles.length > 1) || getDiscountPct(p) >= 20).slice(0, 3);
     $("offersGrid").innerHTML = deals
       .map((p) => {
         const bestBundle = p.bundles && p.bundles.length > 1 ? p.bundles[p.bundles.length - 1] : null;
@@ -321,11 +369,11 @@
         return `
         <article class="offer-card" data-open="${p.id}">
           <div class="offer-media">
-            <img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.title[state.lang])}" loading="lazy" />
+            <img src="${escapeHtml(p.images?.[0] || "")}" alt="${escapeHtml(p.title?.[state.lang] || "")}" loading="lazy" />
           </div>
           <div class="offer-body">
             <span class="offer-tag">${escapeHtml(label)}</span>
-            <h3>${escapeHtml(p.title[state.lang])}</h3>
+            <h3>${escapeHtml(p.title?.[state.lang] || "")}</h3>
             <strong class="product-price">${escapeHtml(money(bestBundle ? bestBundle.price : p.price))}</strong>
             <span class="muted" style="font-size:.82rem;font-weight:700">${escapeHtml(t("offerAction"))} ←</span>
           </div>
@@ -335,43 +383,48 @@
   }
 
   function renderReviews() {
-    $("reviewsGrid").innerHTML = window.REVIEWS.map((r) => {
-      const wilaya = state.lang === "ar" ? r.wilayaAr : r.wilayaFr;
-      const text = state.lang === "ar" ? r.textAr : r.textFr;
-      const stars = "★".repeat(r.rating) + "☆".repeat(5 - r.rating);
-      return `
-      <article class="review-card">
-        <div class="review-head">
-          <div class="review-avatar">${escapeHtml(r.name.charAt(0))}</div>
-          <div>
-            <strong>${escapeHtml(r.name)}</strong>
-            <div class="review-meta">${escapeHtml(wilaya)}</div>
+    if (!$("reviewsGrid")) return;
+    $("reviewsGrid").innerHTML = (window.REVIEWS || [])
+      .map((r) => {
+        const wilaya = state.lang === "ar" ? r.wilayaAr : r.wilayaFr;
+        const text = state.lang === "ar" ? r.textAr : r.textFr;
+        const stars = "★".repeat(r.rating) + "☆".repeat(5 - r.rating);
+        return `
+        <article class="review-card">
+          <div class="review-head">
+            <div class="review-avatar">${escapeHtml((r.name || "").charAt(0))}</div>
+            <div>
+              <strong>${escapeHtml(r.name)}</strong>
+              <div class="review-meta">${escapeHtml(wilaya)}</div>
+            </div>
           </div>
-        </div>
-        <div class="review-stars">${stars}</div>
-        <p>${escapeHtml(text)}</p>
-      </article>`;
-    }).join("");
+          <div class="review-stars">${stars}</div>
+          <p>${escapeHtml(text)}</p>
+        </article>`;
+      })
+      .join("");
   }
 
   function renderFaqs() {
-    $("faqList").innerHTML = window.FAQS.map((f, i) => {
-      const q = state.lang === "ar" ? f.qAr : f.qFr;
-      const a = state.lang === "ar" ? f.aAr : f.aFr;
-      return `
-      <div class="faq-item ${i === 0 ? "open" : ""}">
-        <button type="button" class="faq-q" data-faq-idx="${i}">
-          <span>${escapeHtml(q)}</span>
-          <span>${i === 0 ? "−" : "+"}</span>
-        </button>
-        <div class="faq-a">${escapeHtml(a)}</div>
-      </div>`;
-    }).join("");
+    if (!$("faqList")) return;
+    $("faqList").innerHTML = (window.FAQS || [])
+      .map((f, i) => {
+        const q = state.lang === "ar" ? f.qAr : f.qFr;
+        const a = state.lang === "ar" ? f.aAr : f.aFr;
+        return `
+        <div class="faq-item ${i === 0 ? "open" : ""}">
+          <button type="button" class="faq-q" data-faq-idx="${i}">
+            <span>${escapeHtml(q)}</span>
+            <span>${i === 0 ? "−" : "+"}</span>
+          </button>
+          <div class="faq-a">${escapeHtml(a)}</div>
+        </div>`;
+      })
+      .join("");
   }
 
-  // ===== نافذة المنتج والطلب المباشر =====
   function openProductModal(productId) {
-    const p = window.PRODUCTS.find((x) => x.id === productId);
+    const p = (window.PRODUCTS || []).find((x) => x.id === productId);
     if (!p) return;
     state.modal = {
       product: p,
@@ -387,7 +440,7 @@
     renderProductModalContent();
     $("productModal").classList.remove("hidden");
     document.body.style.overflow = "hidden";
-    trackEvent("ViewContent", { content_ids: [p.id], content_name: p.title.fr, value: p.price, currency: "DZD" });
+    trackEvent("ViewContent", { content_ids: [p.id], content_name: p.title?.fr || p.title?.ar, value: p.price, currency: "DZD" });
   }
 
   function closeProductModal() {
@@ -399,12 +452,12 @@
     const { product: p, color, size, bundleIdx, qty } = state.modal;
     const pct = getDiscountPct(p);
 
-    $("modalMainImage").src = p.images[0];
-    $("modalMainImage").alt = p.title[state.lang];
+    $("modalMainImage").src = p.images?.[0] || "";
+    $("modalMainImage").alt = p.title?.[state.lang] || "";
     $("modalDiscountBadge").textContent = `-${pct}%`;
     $("modalDiscountBadge").classList.toggle("hidden", pct <= 0);
 
-    $("modalThumbs").innerHTML = p.images
+    $("modalThumbs").innerHTML = (p.images || [])
       .map(
         (img, i) => `
       <button type="button" class="thumb-btn ${i === 0 ? "active" : ""}" data-thumb="${escapeHtml(img)}">
@@ -418,14 +471,13 @@
 
     $("modalCategory").textContent = getCategoryName(p.category);
     $("modalStockBadge").textContent = p.stock <= 10 ? `${t("lowStock")} (${p.stock})` : t("inStock");
-    $("modalTitle").textContent = p.title[state.lang];
-    $("modalRating").innerHTML = `<span>${"★".repeat(Math.round(p.rating))}</span> ${p.rating.toFixed(1)} (${p.reviewsCount})`;
+    $("modalTitle").textContent = p.title?.[state.lang] || "";
+    $("modalRating").innerHTML = `<span>${"★".repeat(Math.round(p.rating || 5))}</span> ${Number(p.rating || 4.9).toFixed(1)} (${p.reviewsCount || 0})`;
     $("modalPrice").textContent = money(p.price);
     $("modalOldPrice").textContent = money(p.oldPrice);
     $("modalOldPrice").classList.toggle("hidden", !(p.oldPrice > p.price));
-    $("modalDescription").textContent = p.description[state.lang];
+    $("modalDescription").textContent = p.description?.[state.lang] || "";
 
-    // الألوان
     const hasColors = p.colors && p.colors.length > 0;
     $("modalColorsGroup").classList.toggle("hidden", !hasColors);
     if (hasColors) {
@@ -433,13 +485,12 @@
         .map(
           (c) => `
         <button type="button" class="color-swatch ${color && color.id === c.id ? "active" : ""}" data-color="${c.id}">
-          <i style="background:${escapeHtml(c.hex)}"></i>${escapeHtml(c[state.lang])}
+          <i style="background:${escapeHtml(c.hex)}"></i>${escapeHtml(c[state.lang] || c.ar)}
         </button>`
         )
         .join("");
     }
 
-    // المقاسات
     const hasSizes = p.sizes && p.sizes.length > 0;
     $("modalSizesGroup").classList.toggle("hidden", !hasSizes);
     if (hasSizes) {
@@ -451,7 +502,6 @@
         .join("");
     }
 
-    // الباقات
     const hasBundles = p.bundles && p.bundles.length > 0;
     $("modalBundlesGroup").classList.toggle("hidden", !hasBundles);
     if (hasBundles) {
@@ -473,7 +523,6 @@
 
     $("orderQty").value = qty;
 
-    // تقييمات المنتج
     const revs = p.reviews || [];
     $("modalReviews").innerHTML = revs.length
       ? revs
@@ -531,9 +580,8 @@
     $("stickyPrice").textContent = money(pr.total);
   }
 
-  // ===== السلة =====
   function addToCart(product, qty = 1, color = null, size = null, customTotal = null) {
-    const colorText = color ? color[state.lang] : "";
+    const colorText = color ? (color[state.lang] || color.ar || "") : "";
     const sizeText = size || "";
     const key = `${product.id}|${color ? color.id : ""}|${sizeText}`;
     const unitPrice = customTotal ? Math.round(customTotal / qty) : product.price;
@@ -545,9 +593,9 @@
       state.cart.push({
         key,
         id: product.id,
-        titleAr: product.title.ar,
-        titleFr: product.title.fr,
-        img: product.images[0],
+        titleAr: product.title?.ar || product.id,
+        titleFr: product.title?.fr || product.title?.ar || product.id,
+        img: product.images?.[0] || "",
         unitPrice,
         qty,
         color: colorText,
@@ -562,45 +610,47 @@
 
   function updateCartUI() {
     const count = state.cart.reduce((s, i) => s + i.qty, 0);
-    $("cartCount").textContent = count;
+    if ($("cartCount")) $("cartCount").textContent = count;
 
     if (!state.cart.length) {
-      $("cartItems").innerHTML = `<div class="cart-empty">${escapeHtml(t("cartEmpty"))}</div>`;
-      $("cartCheckoutBtn").disabled = true;
+      if ($("cartItems")) $("cartItems").innerHTML = `<div class="cart-empty">${escapeHtml(t("cartEmpty"))}</div>`;
+      if ($("cartCheckoutBtn")) $("cartCheckoutBtn").disabled = true;
     } else {
-      $("cartCheckoutBtn").disabled = false;
-      $("cartItems").innerHTML = state.cart
-        .map((item) => {
-          const title = state.lang === "ar" ? item.titleAr : item.titleFr;
-          const meta = [item.color, item.size].filter(Boolean).join(" • ");
-          return `
-          <div class="cart-item">
-            <img class="cart-item-img" src="${escapeHtml(item.img)}" alt="" />
-            <div class="cart-item-info">
-              <strong>${escapeHtml(title)}</strong>
-              ${meta ? `<small>${escapeHtml(meta)}</small>` : ""}
-              <div style="color:var(--primary-dark);font-weight:800;font-size:.86rem">${escapeHtml(money(item.unitPrice * item.qty))}</div>
-              <div class="cart-item-actions">
-                <div class="cart-qty">
-                  <button type="button" data-cart-dec="${escapeHtml(item.key)}">−</button>
-                  <span>${item.qty}</span>
-                  <button type="button" data-cart-inc="${escapeHtml(item.key)}">+</button>
+      if ($("cartCheckoutBtn")) $("cartCheckoutBtn").disabled = false;
+      if ($("cartItems")) {
+        $("cartItems").innerHTML = state.cart
+          .map((item) => {
+            const title = state.lang === "ar" ? item.titleAr : item.titleFr;
+            const meta = [item.color, item.size].filter(Boolean).join(" • ");
+            return `
+            <div class="cart-item">
+              <img class="cart-item-img" src="${escapeHtml(item.img)}" alt="" />
+              <div class="cart-item-info">
+                <strong>${escapeHtml(title)}</strong>
+                ${meta ? `<small>${escapeHtml(meta)}</small>` : ""}
+                <div style="color:var(--primary-dark);font-weight:800;font-size:.86rem">${escapeHtml(money(item.unitPrice * item.qty))}</div>
+                <div class="cart-item-actions">
+                  <div class="cart-qty">
+                    <button type="button" data-cart-dec="${escapeHtml(item.key)}">−</button>
+                    <span>${item.qty}</span>
+                    <button type="button" data-cart-inc="${escapeHtml(item.key)}">+</button>
+                  </div>
+                  <button type="button" class="cart-remove" data-cart-del="${escapeHtml(item.key)}">${escapeHtml(t("remove"))}</button>
                 </div>
-                <button type="button" class="cart-remove" data-cart-del="${escapeHtml(item.key)}">${escapeHtml(t("remove"))}</button>
               </div>
-            </div>
-          </div>`;
-        })
-        .join("");
+            </div>`;
+          })
+          .join("");
+      }
     }
 
     const subtotal = state.cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
     const discount = calcCouponDiscount(state.cartCoupon, subtotal);
     const total = Math.max(0, subtotal - discount);
-    $("cartSubtotal").textContent = money(subtotal);
-    $("cartDiscountRow").classList.toggle("hidden", discount <= 0);
-    $("cartDiscount").textContent = `-${money(discount)}`;
-    $("cartTotal").textContent = money(total);
+    if ($("cartSubtotal")) $("cartSubtotal").textContent = money(subtotal);
+    if ($("cartDiscountRow")) $("cartDiscountRow").classList.toggle("hidden", discount <= 0);
+    if ($("cartDiscount")) $("cartDiscount").textContent = `-${money(discount)}`;
+    if ($("cartTotal")) $("cartTotal").textContent = money(total);
   }
 
   function openCart() {
@@ -648,11 +698,17 @@
       <div class="summary-line total"><strong>${escapeHtml(t("total"))}</strong><strong>${escapeHtml(money(pr.total))}</strong></div>`;
   }
 
-  // ===== تسجيل الطلب =====
-  function finalizeOrder(order) {
+  async function finalizeOrder(order) {
     state.orders.unshift(order);
     saveJSON(KEYS.ORDERS, state.orders);
     localStorage.setItem(KEYS.LAST_ORDER, String(Date.now()));
+
+    try {
+      await sendOrderToD1(order);
+    } catch {
+      showToast("تم حفظ الطلب محلياً، تعذر الاتصال بقاعدة البيانات حالياً");
+    }
+
     sendToGoogleSheets(order);
     trackEvent("Purchase", { value: order.total, currency: "DZD", content_name: order.id });
 
@@ -660,7 +716,7 @@
       .map((i) => `- ${i.title} (x${i.qty})${i.variant ? ` [${i.variant}]` : ""}: ${i.price} DZD`)
       .join("\n");
     const waMsg = [
-      `🛍️ ${CFG.brandName} - #${order.id}`,
+      `🛍️ ${CFG.brandName || "DZ Store"} - #${order.id}`,
       `👤 ${order.customer.name}`,
       `📞 ${order.customer.phone}`,
       `📍 ${order.customer.wilayaCode} - ${order.customer.wilayaName} / ${order.customer.commune}`,
@@ -735,29 +791,26 @@
       .join("");
   }
 
-  // ===== ربط الأحداث =====
   function bindEvents() {
-    $("langToggle").addEventListener("click", () => {
+    $("langToggle")?.addEventListener("click", () => {
       state.lang = state.lang === "ar" ? "fr" : "ar";
       localStorage.setItem(KEYS.LANG, state.lang);
       applyLanguage();
     });
 
-    // البحث
-    $("searchInput").addEventListener("input", (e) => {
+    $("searchInput")?.addEventListener("input", (e) => {
       state.search = e.target.value;
-      $("searchClear").classList.toggle("hidden", !state.search);
+      $("searchClear")?.classList.toggle("hidden", !state.search);
       renderProducts();
     });
-    $("searchClear").addEventListener("click", () => {
+    $("searchClear")?.addEventListener("click", () => {
       state.search = "";
-      $("searchInput").value = "";
-      $("searchClear").classList.add("hidden");
+      if ($("searchInput")) $("searchInput").value = "";
+      $("searchClear")?.classList.add("hidden");
       renderProducts();
     });
 
-    // التصنيفات والفلاتر
-    $("categoriesList").addEventListener("click", (e) => {
+    $("categoriesList")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-cat]");
       if (!btn) return;
       state.category = btn.dataset.cat;
@@ -765,7 +818,7 @@
       renderProducts();
     });
 
-    $("quickFilters").addEventListener("click", (e) => {
+    $("quickFilters")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-filter]");
       if (!btn) return;
       state.quickFilter = btn.dataset.filter;
@@ -773,23 +826,22 @@
       renderProducts();
     });
 
-    $("sortSelect").addEventListener("change", (e) => {
+    $("sortSelect")?.addEventListener("change", (e) => {
       state.sort = e.target.value;
       renderProducts();
     });
 
-    $("resetFiltersBtn").addEventListener("click", () => {
+    $("resetFiltersBtn")?.addEventListener("click", () => {
       state.category = "all";
       state.quickFilter = "all";
       state.search = "";
-      $("searchInput").value = "";
-      $("searchClear").classList.add("hidden");
+      if ($("searchInput")) $("searchInput").value = "";
+      $("searchClear")?.classList.add("hidden");
       document.querySelectorAll("#quickFilters .chip").forEach((c) => c.classList.toggle("active", c.dataset.filter === "all"));
       renderCategories();
       renderProducts();
     });
 
-    // فتح المنتج أو الإضافة السريعة
     document.addEventListener("click", (e) => {
       const openBtn = e.target.closest("[data-open]");
       if (openBtn) {
@@ -798,7 +850,7 @@
       }
       const quickAdd = e.target.closest("[data-quick-add]");
       if (quickAdd) {
-        const p = window.PRODUCTS.find((x) => x.id === quickAdd.dataset.quickAdd);
+        const p = (window.PRODUCTS || []).find((x) => x.id === quickAdd.dataset.quickAdd);
         if (p) addToCart(p, 1, p.colors?.[0] || null, p.sizes?.[0] || null);
         return;
       }
@@ -810,20 +862,19 @@
       }
     });
 
-    // داخل نافذة المنتج
-    $("closeProductModal").addEventListener("click", closeProductModal);
-    $("productModal").addEventListener("click", (e) => {
+    $("closeProductModal")?.addEventListener("click", closeProductModal);
+    $("productModal")?.addEventListener("click", (e) => {
       if (e.target === $("productModal")) closeProductModal();
     });
 
-    $("modalThumbs").addEventListener("click", (e) => {
+    $("modalThumbs")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-thumb]");
       if (!btn) return;
       $("modalMainImage").src = btn.dataset.thumb;
       document.querySelectorAll("#modalThumbs .thumb-btn").forEach((tBtn) => tBtn.classList.toggle("active", tBtn === btn));
     });
 
-    $("modalColors").addEventListener("click", (e) => {
+    $("modalColors")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-color]");
       if (!btn) return;
       const c = state.modal.product.colors.find((x) => x.id === btn.dataset.color);
@@ -833,14 +884,14 @@
       }
     });
 
-    $("modalSizes").addEventListener("click", (e) => {
+    $("modalSizes")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-size]");
       if (!btn) return;
       state.modal.size = btn.dataset.size;
       renderProductModalContent();
     });
 
-    $("modalBundles").addEventListener("click", (e) => {
+    $("modalBundles")?.addEventListener("click", (e) => {
       const card = e.target.closest("[data-bundle]");
       if (!card) return;
       const idx = Number(card.dataset.bundle);
@@ -851,14 +902,14 @@
       renderProductModalContent();
     });
 
-    $("qtyMinus").addEventListener("click", () => {
+    $("qtyMinus")?.addEventListener("click", () => {
       if (state.modal.qty > 1) {
         state.modal.qty -= 1;
         state.modal.bundleIdx = -1;
         renderProductModalContent();
       }
     });
-    $("qtyPlus").addEventListener("click", () => {
+    $("qtyPlus")?.addEventListener("click", () => {
       if (state.modal.qty < 20) {
         state.modal.qty += 1;
         state.modal.bundleIdx = -1;
@@ -866,10 +917,10 @@
       }
     });
 
-    $("orderWilaya").addEventListener("change", updateModalSummary);
+    $("orderWilaya")?.addEventListener("change", updateModalSummary);
     document.querySelectorAll('input[name="deliveryType"]').forEach((r) => r.addEventListener("change", updateModalSummary));
 
-    $("applyModalCoupon").addEventListener("click", () => {
+    $("applyModalCoupon")?.addEventListener("click", () => {
       const coupon = findCoupon($("modalCouponInput").value);
       const msgEl = $("modalCouponMsg");
       msgEl.classList.remove("hidden", "ok", "err");
@@ -885,18 +936,18 @@
       updateModalSummary();
     });
 
-    $("stickyOrderBtn").addEventListener("click", () => {
-      $("codOrderForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("stickyOrderBtn")?.addEventListener("click", () => {
+      $("codOrderForm")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    $("modalAddToCartBtn").addEventListener("click", () => {
+    $("modalAddToCartBtn")?.addEventListener("click", () => {
       const pr = getModalPricing();
       addToCart(state.modal.product, pr.effectiveQty, state.modal.color, state.modal.size, pr.subtotal);
       closeProductModal();
       openCart();
     });
 
-    $("codOrderForm").addEventListener("submit", (e) => {
+    $("codOrderForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = $("orderName").value.trim();
       const phone = normalizePhone($("orderPhone").value);
@@ -906,15 +957,15 @@
 
       const pr = getModalPricing();
       const p = state.modal.product;
-      const variant = [state.modal.color ? state.modal.color[state.lang] : "", state.modal.size || ""].filter(Boolean).join(" / ");
+      const variant = [state.modal.color ? (state.modal.color[state.lang] || state.modal.color.ar) : "", state.modal.size || ""].filter(Boolean).join(" / ");
       const order = {
         id: genOrderId(),
         createdAt: new Date().toLocaleString("fr-DZ"),
-        status: t("statusNew"),
-        customer: { name, phone, wilayaCode, wilayaName: pr.wilayaObj[state.lang], commune },
+        status: "جديد",
+        customer: { name, phone, wilayaCode, wilayaName: pr.wilayaObj[state.lang] || pr.wilayaObj.ar, commune },
         deliveryType: pr.deliveryType,
         coupon: state.modal.coupon ? state.modal.coupon.code : "",
-        items: [{ id: p.id, title: p.title[state.lang], variant, qty: pr.effectiveQty, price: pr.subtotal }],
+        items: [{ id: p.id, title: p.title?.[state.lang] || p.title?.ar || p.id, variant, qty: pr.effectiveQty, price: pr.subtotal }],
         subtotal: pr.subtotal,
         discount: pr.discount,
         shipping: pr.shipping || 0,
@@ -922,15 +973,14 @@
       };
       $("codOrderForm").reset();
       closeProductModal();
-      finalizeOrder(order);
+      await finalizeOrder(order);
     });
 
-    // السلة
-    $("cartBtn").addEventListener("click", openCart);
-    $("closeCartBtn").addEventListener("click", closeCart);
-    $("cartBackdrop").addEventListener("click", closeCart);
+    $("cartBtn")?.addEventListener("click", openCart);
+    $("closeCartBtn")?.addEventListener("click", closeCart);
+    $("cartBackdrop")?.addEventListener("click", closeCart);
 
-    $("cartItems").addEventListener("click", (e) => {
+    $("cartItems")?.addEventListener("click", (e) => {
       const inc = e.target.closest("[data-cart-inc]");
       const dec = e.target.closest("[data-cart-dec]");
       const del = e.target.closest("[data-cart-del]");
@@ -952,7 +1002,7 @@
       updateCartUI();
     });
 
-    $("applyCartCoupon").addEventListener("click", () => {
+    $("applyCartCoupon")?.addEventListener("click", () => {
       const coupon = findCoupon($("cartCouponInput").value);
       const msgEl = $("cartCouponMsg");
       msgEl.classList.remove("hidden", "ok", "err");
@@ -968,7 +1018,7 @@
       updateCartUI();
     });
 
-    $("cartCheckoutBtn").addEventListener("click", () => {
+    $("cartCheckoutBtn")?.addEventListener("click", () => {
       if (!state.cart.length) return;
       closeCart();
       $("cartFormError").classList.add("hidden");
@@ -977,14 +1027,14 @@
       document.body.style.overflow = "hidden";
     });
 
-    $("closeCartCheckout").addEventListener("click", () => {
+    $("closeCartCheckout")?.addEventListener("click", () => {
       $("cartCheckoutModal").classList.add("hidden");
       document.body.style.overflow = "";
     });
-    $("cartWilaya").addEventListener("change", updateCartCheckoutSummary);
+    $("cartWilaya")?.addEventListener("change", updateCartCheckoutSummary);
     document.querySelectorAll('input[name="cartDelivery"]').forEach((r) => r.addEventListener("change", updateCartCheckoutSummary));
 
-    $("cartCodForm").addEventListener("submit", (e) => {
+    $("cartCodForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = $("cartName").value.trim();
       const phone = normalizePhone($("cartPhone").value);
@@ -996,8 +1046,8 @@
       const order = {
         id: genOrderId(),
         createdAt: new Date().toLocaleString("fr-DZ"),
-        status: t("statusNew"),
-        customer: { name, phone, wilayaCode, wilayaName: pr.wilayaObj[state.lang], commune },
+        status: "جديد",
+        customer: { name, phone, wilayaCode, wilayaName: pr.wilayaObj[state.lang] || pr.wilayaObj.ar, commune },
         deliveryType: pr.deliveryType,
         coupon: state.cartCoupon ? state.cartCoupon.code : "",
         items: state.cart.map((i) => ({
@@ -1018,25 +1068,24 @@
       updateCartUI();
       $("cartCodForm").reset();
       $("cartCheckoutModal").classList.add("hidden");
-      finalizeOrder(order);
+      await finalizeOrder(order);
     });
 
-    // نجاح الطلب وطلباتي
-    $("closeSuccessModal").addEventListener("click", () => {
+    $("closeSuccessModal")?.addEventListener("click", () => {
       $("successModal").classList.add("hidden");
       document.body.style.overflow = "";
     });
 
-    $("ordersBtn").addEventListener("click", () => {
+    $("ordersBtn")?.addEventListener("click", () => {
       renderOrdersHistory();
       $("ordersModal").classList.remove("hidden");
       document.body.style.overflow = "hidden";
     });
-    $("closeOrdersModal").addEventListener("click", () => {
+    $("closeOrdersModal")?.addEventListener("click", () => {
       $("ordersModal").classList.add("hidden");
       document.body.style.overflow = "";
     });
-    $("ordersModal").addEventListener("click", (e) => {
+    $("ordersModal")?.addEventListener("click", (e) => {
       if (e.target === $("ordersModal")) {
         $("ordersModal").classList.add("hidden");
         document.body.style.overflow = "";
@@ -1047,9 +1096,9 @@
       if (e.key !== "Escape") return;
       closeProductModal();
       closeCart();
-      $("cartCheckoutModal").classList.add("hidden");
-      $("successModal").classList.add("hidden");
-      $("ordersModal").classList.add("hidden");
+      $("cartCheckoutModal")?.classList.add("hidden");
+      $("successModal")?.classList.add("hidden");
+      $("ordersModal")?.classList.add("hidden");
       document.body.style.overflow = "";
     });
   }
