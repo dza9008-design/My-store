@@ -1,4 +1,5 @@
 const enc = new TextEncoder();
+const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
 
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -113,6 +114,42 @@ function parseJsonField(val, fallback) {
     }
   }
   return fallback;
+}
+
+async function getEcotrackToken(env) {
+  const secretToken = String(env.ECOTRACK_TOKEN || "").trim();
+  if (secretToken) return secretToken;
+  return "";
+}
+
+async function ecotrackFetch(env, endpoint, options = {}) {
+  const token = await getEcotrackToken(env);
+  if (!token) throw new Error("Missing ECOTRACK_TOKEN secret");
+
+  const sep = endpoint.includes("?") ? "&" : "?";
+  const targetUrl = `${ECOTRACK_BASE}${endpoint}${sep}api_token=${encodeURIComponent(token)}`;
+
+  const res = await fetch(targetUrl, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {}),
+    },
+  });
+
+  const text = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = { raw: text };
+  }
+
+  if (!res.ok) {
+    throw new Error(`EcoTrack ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
+  }
+  return data;
 }
 
 export default {
@@ -313,6 +350,60 @@ export default {
           await env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id).run();
           return jsonRes({ ok: true, id });
         }
+      }
+
+      // مزامنة الولايات والبلديات وأسعار التوصيل من Anderson EcoTrack
+      if (path === "/api/shipping/sync" && request.method === "GET") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const [fees, wilayas, communes] = await Promise.all([
+          ecotrackFetch(env, "/get/fees").catch((e) => ({ error: e.message })),
+          ecotrackFetch(env, "/get/wilayas").catch((e) => ({ error: e.message })),
+          ecotrackFetch(env, "/get/communes").catch((e) => ({ error: e.message })),
+        ]);
+        return jsonRes({ ok: true, fees, wilayas, communes }, 200, { "Cache-Control": "no-store" });
+      }
+
+      // إرسال طلب مؤكد إلى Anderson EcoTrack
+      if (path === "/api/shipping/create" && request.method === "POST") {
+        if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+        const { orderId = "" } = await request.json().catch(() => ({}));
+        const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(String(orderId)).first();
+        if (!order) return jsonRes({ error: "Order not found" }, 404);
+
+        const items = parseJsonField(order.items_json, []);
+        const produit = items
+          .map((i) => `${i.title || i.name || "Produit"} x${i.qty || 1}`)
+          .join(", ")
+          .slice(0, 250);
+        const wilayaCode = String(order.wilaya || "").split("-")[0].trim();
+
+        const payload = new URLSearchParams({
+          reference: String(order.id),
+          nom_client: String(order.customer_name || ""),
+          telephone: String(order.phone || ""),
+          adresse: String(order.commune || ""),
+          commune: String(order.commune || ""),
+          code_wilaya: wilayaCode,
+          produit: produit || "Commande",
+          montant: String(Number(order.total || 0)),
+          type: order.delivery_type === "stopdesk" ? "2" : "1",
+          stop_desk: order.delivery_type === "stopdesk" ? "1" : "0",
+        });
+
+        const created = await ecotrackFetch(env, "/create/order", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: payload.toString(),
+        });
+
+        const tracking = String(created?.tracking || created?.data?.tracking || created?.id || "");
+        await env.DB.prepare(
+          "UPDATE orders SET carrier = ?, tracking = ?, status = ? WHERE id = ?"
+        )
+          .bind("Anderson Ecotrack", tracking, "تم الإرسال للتوصيل", order.id)
+          .run();
+
+        return jsonRes({ ok: true, tracking, ecotrack: created }, 200, { "Cache-Control": "no-store" });
       }
 
       if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
