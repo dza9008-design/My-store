@@ -13,12 +13,6 @@ function jsonRes(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function isAuthorized(request, env) {
-  if (!env.ADMIN_KEY) return true;
-  const key = request.headers.get("x-admin-key") || "";
-  return key === env.ADMIN_KEY;
-}
-
 function b64UrlEncode(bytes) {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -119,9 +113,7 @@ function parseJsonField(val, fallback) {
 }
 
 async function getEcotrackToken(env) {
-  const secretToken = String(env.ECOTRACK_TOKEN || "").trim();
-  if (secretToken) return secretToken;
-  return "";
+  return String(env.ECOTRACK_TOKEN || "").trim();
 }
 
 async function ecotrackFetch(env, endpoint, options = {}) {
@@ -154,18 +146,48 @@ async function ecotrackFetch(env, endpoint, options = {}) {
   return data;
 }
 
+function normalizeList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (raw && Array.isArray(raw.data)) return raw.data;
+  if (raw && typeof raw === "object") {
+    return Object.entries(raw).map(([k, v]) =>
+      typeof v === "object" && v !== null ? { id: k, ...v } : { id: k, name: String(v) }
+    );
+  }
+  return [];
+}
+
 async function getShippingCatalog(env, force = false) {
   const now = Date.now();
-  if (!force && shippingCache.data && now - shippingCache.ts < 3600 * 1000) {
+  // كاش قصير جداً (30 ثانية) لتقليل الضغط مع الحفاظ على شبه لحظية
+  if (!force && shippingCache.data && now - shippingCache.ts < 30 * 1000) {
     return shippingCache.data;
   }
-  const [fees, wilayas, communes] = await Promise.all([
+  const [feesRaw, wilayasRaw, communesRaw] = await Promise.all([
     ecotrackFetch(env, "/get/fees").catch((e) => ({ error: e.message })),
     ecotrackFetch(env, "/get/wilayas").catch((e) => ({ error: e.message })),
     ecotrackFetch(env, "/get/communes").catch((e) => ({ error: e.message })),
   ]);
-  const data = { fees, wilayas, communes, updatedAt: new Date().toISOString() };
-  shippingCache = { ts: now, data };
+
+  const wilayas = normalizeList(wilayasRaw);
+  const communes = normalizeList(communesRaw);
+  const fees = feesRaw && typeof feesRaw === "object" && !feesRaw.error ? feesRaw : {};
+
+  const data = {
+    fees,
+    wilayas,
+    communes,
+    errors: {
+      fees: feesRaw?.error || "",
+      wilayas: wilayasRaw?.error || "",
+      communes: communesRaw?.error || "",
+    },
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (wilayas.length || communes.length || Object.keys(fees).length) {
+    shippingCache = { ts: now, data };
+  }
   return data;
 }
 
@@ -180,16 +202,16 @@ export default {
         return jsonRes(res || { ok: 1 });
       }
 
-      // بيانات التوصيل العامة المتزامنة لصفحة الطلب (ولايات + بلديات + أسعار)
+      // بيانات التوصيل العامة اللحظية لصفحة الطلب
       if (path === "/api/shipping/public" && request.method === "GET") {
         const force = url.searchParams.get("refresh") === "1";
         const catalog = await getShippingCatalog(env, force);
         return jsonRes({ ok: true, ...catalog }, 200, {
-          "Cache-Control": "public, max-age=300",
+          "Cache-Control": "no-store, max-age=0",
         });
       }
 
-      // تسجيل دخول المدير (الإيميل + ADMIN_KEY + deviceId)
+      // تسجيل دخول المدير
       if (path === "/api/admin/login" && request.method === "POST") {
         const { email = "", adminKey = "", deviceId = "" } = await request.json().catch(() => ({}));
         const expectedEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
@@ -255,7 +277,7 @@ export default {
             ...r,
             images: parseJsonField(r.images_json, []),
           }));
-          return jsonRes({ products });
+          return jsonRes({ products }, 200, { "Cache-Control": "no-store" });
         }
 
         if (request.method === "POST") {
@@ -325,18 +347,24 @@ export default {
             ...r,
             items: parseJsonField(r.items_json, []),
           }));
-          return jsonRes({ orders });
+          return jsonRes({ orders }, 200, { "Cache-Control": "no-store" });
         }
 
         if (request.method === "POST") {
           const body = await request.json().catch(() => ({}));
           const id = String(body.id || `DZ-${Date.now().toString().slice(-6)}`).trim();
           const customer = body.customer || {};
-          const items = Array.isArray(body.items) ? body.items : [];
+          const items = Array.isArray(body.items)
+            ? body.items
+            : parseJsonField(body.items_json, []);
+          const customerName = String(body.customer_name || customer.name || "").trim();
+          const phone = String(body.phone || customer.phone || "").trim();
           const wilayaLabel = String(
             body.wilaya || `${customer.wilayaCode || ""} - ${customer.wilayaName || ""}`
           ).trim();
-          const deliveryType = body.deliveryType === "stopdesk" || body.deliveryType === "desk" ? "stopdesk" : "home";
+          const commune = String(body.commune || customer.commune || "").trim();
+          const rawDeliv = String(body.delivery_type || body.deliveryType || "home").toLowerCase();
+          const deliveryType = rawDeliv === "stopdesk" || rawDeliv === "desk" ? "stopdesk" : "home";
           const subtotal = Number(body.subtotal ?? body.total ?? 0);
           const discount = Number(body.discount ?? 0);
           const shipping = Number(body.shipping ?? 0);
@@ -345,7 +373,7 @@ export default {
           const carrier = String(body.carrier || "Anderson Ecotrack");
           const tracking = String(body.tracking || "");
           const coupon = String(body.coupon || "");
-          const createdAt = String(body.createdAt || new Date().toLocaleString("fr-DZ"));
+          const createdAt = String(body.created_at || body.createdAt || new Date().toLocaleString("fr-DZ"));
 
           await env.DB.prepare(
             `INSERT INTO orders (id, customer_name, phone, wilaya, commune, delivery_type, items_json, subtotal, discount, shipping, total, status, carrier, tracking, coupon, created_at)
@@ -353,10 +381,10 @@ export default {
           )
             .bind(
               id,
-              String(customer.name || ""),
-              String(customer.phone || ""),
+              customerName,
+              phone,
               wilayaLabel,
-              String(customer.commune || ""),
+              commune,
               deliveryType,
               JSON.stringify(items),
               subtotal,
@@ -373,10 +401,10 @@ export default {
 
           const createdOrder = {
             id,
-            customer_name: String(customer.name || ""),
-            phone: String(customer.phone || ""),
+            customer_name: customerName,
+            phone,
             wilaya: wilayaLabel,
-            commune: String(customer.commune || ""),
+            commune,
             delivery_type: deliveryType,
             items,
             subtotal,
@@ -390,7 +418,7 @@ export default {
             created_at: createdAt,
           };
 
-          return jsonRes({ ok: true, id, order: createdOrder }, 201);
+          return jsonRes({ ok: true, id, order: createdOrder }, 201, { "Cache-Control": "no-store" });
         }
       }
 
@@ -422,7 +450,7 @@ export default {
         }
       }
 
-      // مزامنة الولايات والبلديات وأسعار التوصيل من Anderson EcoTrack
+      // مزامنة فورية للولايات والبلديات وأسعار التوصيل من Anderson EcoTrack
       if (path === "/api/shipping/sync" && request.method === "GET") {
         if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
         const catalog = await getShippingCatalog(env, true);
