@@ -1,25 +1,29 @@
 <!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>متجري</title><link rel="stylesheet" href="style.css">
-<h1>متجري</h1><p>الدفع عند الاستلام. سعر التوصيل يُضاف حسب الولاية.</p>
-<div id="list" class="grid"></div>
+<header><h1>متجري</h1><p>الدفع عند الاستلام، التوصيل حسب الولاية</p></header>
+<main>
+<div id="list" class="grid">جارٍ التحميل...</div>
 <form id="form" class="card" hidden>
 <h2 id="title"></h2>
 <input name="first" placeholder="الاسم" required><input name="last" placeholder="اللقب" required>
-<input name="phone" placeholder="الهاتف 05/06/07" inputmode="tel" required>
-<input name="wilaya" placeholder="الولاية بالفرنسية، مثل Alger" required>
-<input name="commune" placeholder="البلدية بالفرنسية، مثل Bab Ezzouar" required>
+<input name="phone" placeholder="الهاتف" inputmode="tel" required>
+<select name="wilaya" id="wilaya" required><option value="">اختر الولاية</option></select>
+<input name="commune" placeholder="البلدية بالفرنسية" required>
 <input name="address" placeholder="العنوان" required>
 <input name="qty" type="number" min="1" max="10" value="1" required>
 <button>تأكيد الطلب</button><p id="msg"></p></form>
+</main>
 <script>
+"Adrar,Chlef,Laghouat,Oum El Bouaghi,Batna,Béjaïa,Biskra,Béchar,Blida,Bouira,Tamanrasset,Tébessa,Tlemcen,Tiaret,Tizi Ouzou,Alger,Djelfa,Jijel,Sétif,Saïda,Skikda,Sidi Bel Abbès,Annaba,Guelma,Constantine,Médéa,Mostaganem,M'Sila,Mascara,Ouargla,Oran,El Bayadh,Illizi,Bordj Bou Arreridj,Boumerdès,El Tarf,Tindouf,Tissemsilt,El Oued,Khenchela,Souk Ahras,Tipaza,Mila,Aïn Defla,Naâma,Aïn Témouchent,Ghardaïa,Relizane,Timimoun,Bordj Badji Mokhtar,Ouled Djellal,Béni Abbès,In Salah,In Guezzam,Touggourt,Djanet,El M'Ghair,El Meniaa".split(',').forEach(w=>wilaya.add(new Option(w,w)));
 let pid;
 const el=(t,x,p)=>{const e=document.createElement(t);e.textContent=x;p.append(e);return e};
 fetch('/api/products').then(r=>r.json()).then(items=>{
- if(!items.length)el('p','لا توجد منتجات بعد',list);
+ list.textContent=items.length?'':'لا توجد منتجات بعد';
  for(const i of items){const c=el('div','',list);c.className='card';
   if(i.image){const m=el('img','',c);m.src=i.image;m.alt=i.name}
   el('h3',i.name,c);el('p',i.price+' دج',c);
-  el('button','اطلب الآن',c).onclick=()=>{pid=i.id;title.textContent=i.name;form.hidden=false;form.scrollIntoView()}}});
+  el('button','اطلب الآن',c).onclick=()=>{pid=i.id;title.textContent=i.name;form.hidden=false;form.scrollIntoView()}}
+}).catch(()=>list.textContent='تعذر الاتصال بالخادم');
 form.onsubmit=async e=>{e.preventDefault();
  const r=await fetch('/api/orders',{method:'POST',body:JSON.stringify({...Object.fromEntries(new FormData(form)),product_id:pid})});
  msg.textContent=r.ok?'تم تسجيل طلبك، سنتصل بك للتأكيد':(await r.json()).error;if(r.ok)form.reset()};
