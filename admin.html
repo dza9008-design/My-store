@@ -568,7 +568,7 @@
         <!-- 6. التوصيل وAPI -->
         <section id="view-shipping" class="view hidden">
           <div class="notice warn">
-            <strong>مهم للربط النهائي الفعلي (API Token):</strong> المتصفح يمنع إرسال طلبات API مباشرة من GitHub Pages بسبب حماية <strong>CORS</strong>. فعّل <strong>رابط الـ Proxy</strong> (مجاني عبر Cloudflare Worker — الكود بالأسفل) وبعد إدخال <code>API ID</code> و<code>API Token</code> يتم إنشاء الطرد وإرجاع رقم التتبع الحقيقي مباشرة!
+            <strong>ربط Anderson EcoTrack الآمن:</strong> يُدار مفتاح <code>ECOTRACK_TOKEN</code> حصراً داخل Cloudflare Worker Secrets ولا يُعرض في المتصفح. استخدم زر <strong>مزامنة EcoTrack</strong> لسحب الولايات والبلديات والأسعار، وسيتم إرسال الطلبات المؤكدة مباشرة عبر <code>/api/shipping/create</code>.
           </div>
 
           <div class="card">
@@ -580,14 +580,16 @@
                   <select id="originWilaya"></select>
                 </div>
                 <div class="field">
-                  <label>رابط Proxy للربط الفعلي (Cloudflare Worker)</label>
+                  <label>رابط Proxy للربط الفعلي (لباقي الشركات)</label>
                   <input type="url" id="courierProxyUrl" dir="ltr" placeholder="https://dz-proxy.yourname.workers.dev" />
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="btn btn-primary btn-sm" id="saveShipGlobalBtn">💾 حفظ إعدادات الربط</button>
+                <button type="button" class="btn btn-info btn-sm" id="syncEcotrackBtn">🔄 مزامنة EcoTrack (ولايات/بلديات/أسعار)</button>
                 <button type="button" class="btn btn-outline btn-sm" id="toggleWorkerCodeBtn">📄 إظهار كود Cloudflare Worker المجاني</button>
               </div>
+              <div id="syncEcotrackStatus" class="notice hidden" style="margin-top:10px"></div>
               <div id="workerCodeWrap" class="hidden" style="margin-top:10px">
                 <p class="muted" style="margin:0 0 4px">1. افتح Cloudflare Workers ← Create Worker ← الصق الكود ← Deploy ← انسخ الرابط وضعه بالأعلى:</p>
                 <pre class="code-box" id="workerCode">export default {
@@ -621,7 +623,7 @@
           </div>
 
           <div class="card">
-            <div class="card-head"><h2>🔗 ربط شركات التوصيل (API Token)</h2><span class="muted">اختر شركتك واضغط ربط</span></div>
+            <div class="card-head"><h2>🔗 ربط شركات التوصيل (API Token)</h2><span class="muted">Anderson EcoTrack مربوط عبر Worker Secret</span></div>
             <div class="card-body"><div class="grid-3" id="carriersGrid"></div></div>
           </div>
 
@@ -754,8 +756,8 @@
       <form id="carrierForm">
         <input type="hidden" id="cmId" />
         <div class="field hidden" id="cmUrlWrap">
-          <label>عنوان EcoTrack (مثال: https://your-courier.ecotrack.dz)</label>
-          <input type="url" id="cmUrl" dir="ltr" placeholder="https://your-courier.ecotrack.dz" />
+          <label>عنوان EcoTrack (مثال: https://anderson-ecommerce.ecotrack.dz)</label>
+          <input type="url" id="cmUrl" dir="ltr" placeholder="https://anderson-ecommerce.ecotrack.dz" />
         </div>
         <div class="field hidden" id="cmApiIdWrap">
           <label id="cmApiIdLabel">API ID / Key</label>
@@ -821,13 +823,15 @@
         PRODS: "dzstore_admin_products",
         COUPONS: "dzstore_admin_coupons",
         WILAYAS: "dzstore_admin_wilayas",
+        COMMUNES: "dzstore_admin_communes",
         CARRIERS: "dzstore_admin_carriers",
         SETTINGS: "dzstore_admin_settings",
         JWT: "ce_admin_jwt_session",
       };
       const STATUSES = ["جديد", "مؤكد", "قيد التحضير", "تم الشحن", "تم التسليم", "مرتجع", "ملغى"];
       const DEFAULT_CARRIERS = [
-        { id: "yalidine", name: "Yalidine Express", engine: "yalidine", baseUrl: "https://api.yalidine.app", color: "#dc2626", abbr: "YL", needsId: true, idLabel: "API ID", needsUrl: false, apiId: "", token: "", linked: false, isDefault: true },
+        { id: "anderson", name: "Anderson Ecotrack", engine: "ecotrack_worker", baseUrl: "https://anderson-ecommerce.ecotrack.dz", color: "#0f766e", abbr: "AE", needsId: false, idLabel: "", needsUrl: false, apiId: "", token: "WORKER_SECRET", linked: true, isDefault: true },
+        { id: "yalidine", name: "Yalidine Express", engine: "yalidine", baseUrl: "https://api.yalidine.app", color: "#dc2626", abbr: "YL", needsId: true, idLabel: "API ID", needsUrl: false, apiId: "", token: "", linked: false, isDefault: false },
         { id: "yalitec", name: "Yalitec", engine: "yalidine", baseUrl: "https://api.yalitec.me", color: "#0284c7", abbr: "YT", needsId: true, idLabel: "API ID", needsUrl: false, apiId: "", token: "", linked: false, isDefault: false },
         { id: "guepex", name: "Guepex", engine: "yalidine", baseUrl: "https://api.guepex.app", color: "#ea580c", abbr: "GP", needsId: true, idLabel: "API ID", needsUrl: false, apiId: "", token: "", linked: false, isDefault: false },
         { id: "ecotrack", name: "EcoTrack (DHD / Anderson...)", engine: "ecotrack", baseUrl: "", color: "#0f766e", abbr: "EC", needsId: false, idLabel: "", needsUrl: true, apiId: "", token: "", linked: false, isDefault: false },
@@ -894,7 +898,7 @@
         }
 
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
         return data;
       }
 
@@ -967,6 +971,7 @@
         const merged = DEFAULT_CARRIERS.map((def) => {
           const old = saved.find((x) => x.id === def.id);
           if (!old) return structuredClone(def);
+          if (def.engine === "ecotrack_worker") return structuredClone(def);
           return {
             ...def,
             apiId: old.apiId || "",
@@ -988,6 +993,7 @@
         products: read(K.PRODS, structuredClone(window.PRODUCTS || [])),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
+        communes: read(K.COMMUNES, []),
         carriers: loadCarriers(),
         settings: Object.assign({
           brandName: window.STORE_CONFIG?.brandName || "DZ Store",
@@ -1133,6 +1139,70 @@
         });
       }
 
+      function applyEcotrackSyncData(payload) {
+        const wList = Array.isArray(payload?.wilayas)
+          ? payload.wilayas
+          : Array.isArray(payload?.wilayas?.data)
+          ? payload.wilayas.data
+          : [];
+        const feesObj = payload?.fees && typeof payload.fees === "object" ? payload.fees : {};
+        const communesList = Array.isArray(payload?.communes)
+          ? payload.communes
+          : Array.isArray(payload?.communes?.data)
+          ? payload.communes.data
+          : [];
+
+        if (wList.length) {
+          const map = new Map(state.wilayas.map((w) => [String(w.code).padStart(2, "0"), { ...w }]));
+          wList.forEach((item) => {
+            const code = String(item.wilaya_id || item.code || item.id || "").padStart(2, "0");
+            if (!code || code === "00") return;
+            const prev = map.get(code) || { code, ar: item.name || item.wilaya_name || code, fr: item.name || code, home: 600, desk: 400 };
+            const feeEntry = feesObj[code] || feesObj[String(Number(code))] || {};
+            const home = Number(feeEntry.tarif ?? feeEntry.home ?? feeEntry.domicile ?? prev.home) || prev.home;
+            const desk = Number(feeEntry.tarif_stopdesk ?? feeEntry.desk ?? feeEntry.stop_desk ?? prev.desk) || prev.desk;
+            map.set(code, {
+              ...prev,
+              code,
+              ar: prev.ar || item.name || item.wilaya_name || code,
+              fr: item.name || item.wilaya_name || prev.fr,
+              home,
+              desk,
+            });
+          });
+          state.wilayas = Array.from(map.values()).sort((a, b) => Number(a.code) - Number(b.code));
+          save(K.WILAYAS, state.wilayas);
+        }
+
+        if (communesList.length) {
+          state.communes = communesList;
+          save(K.COMMUNES, state.communes);
+        }
+      }
+
+      async function syncEcotrackNow() {
+        const btn = $("syncEcotrackBtn");
+        const box = $("syncEcotrackStatus");
+        btn.disabled = true;
+        box.classList.remove("hidden", "warn");
+        box.textContent = "⏳ جارٍ مزامنة الولايات والبلديات وأسعار التوصيل من Anderson EcoTrack...";
+        try {
+          const data = await d1Request("/api/shipping/sync", { method: "GET" });
+          applyEcotrackSyncData(data);
+          renderShipping();
+          const wCount = state.wilayas.length;
+          const cCount = Array.isArray(state.communes) ? state.communes.length : 0;
+          box.textContent = `✅ تمت المزامنة: ${wCount} ولاية و ${cCount} بلدية محدثة.`;
+          toast("تمت مزامنة EcoTrack بنجاح");
+        } catch (err) {
+          box.classList.add("warn");
+          box.textContent = `❌ فشل المزامنة: ${err.message}`;
+          toast("فشلت مزامنة EcoTrack");
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
       function getSuspiciousReason(o) {
         if (o.hidden === false) return "";
         const phone = String(o.customer?.phone || "").replace(/\D/g, "");
@@ -1259,6 +1329,26 @@
         if (!o) return;
         const c = state.carriers.find((x) => x.name === o.carrier && x.linked) || state.carriers.find((x) => x.isDefault && x.linked) || state.carriers.find((x) => x.linked);
         if (!c) { toast("اربط شركة توصيل أولاً من قسم التوصيل وAPI"); switchView("shipping"); return; }
+
+        if (c.engine === "ecotrack_worker") {
+          toast("جارٍ الإرسال إلى Anderson EcoTrack...");
+          try {
+            const res = await d1Request("/api/shipping/create", {
+              method: "POST",
+              body: JSON.stringify({ orderId: o.id }),
+            });
+            o.carrier = "Anderson Ecotrack";
+            o.tracking = res.tracking || o.tracking || "SENT";
+            o.status = "تم الإرسال للتوصيل";
+            save(K.ORDERS, state.orders);
+            renderCurrent();
+            toast(res.tracking ? `تم الإرسال! تتبع: ${res.tracking}` : "تم إرسال الطلب إلى Anderson EcoTrack");
+          } catch (err) {
+            toast(`فشل الإرسال (${err.message})`);
+          }
+          return;
+        }
+
         if (!state.settings.courierProxyUrl) { toast("أضف رابط Proxy (Cloudflare Worker) أولاً"); switchView("shipping"); return; }
         toast(`جارٍ الإرسال إلى ${c.name}...`);
         try {
@@ -1312,7 +1402,7 @@
         const vis = state.orders.filter((o) => !getSuspiciousReason(o));
         const active = vis.filter((o) => !["ملغى", "مرتجع"].includes(normStatus(o.status)));
         const newC = vis.filter((o) => normStatus(o.status) === "جديد").length;
-        const confC = vis.filter((o) => ["مؤكد","قيد التحضير","تم الشحن","تم التسليم"].includes(normStatus(o.status))).length;
+        const confC = vis.filter((o) => ["مؤكد","قيد التحضير","تم الشحن","تم التسليم","تم الإرسال للتوصيل"].includes(normStatus(o.status))).length;
         const delivC = vis.filter((o) => normStatus(o.status) === "تم التسليم").length;
         const rev = active.reduce((s, o) => s + (Number(o.total) || 0), 0);
         return {
@@ -1546,9 +1636,9 @@
                 ${c.isDefault ? `<span class="badge b-blue">افتراضية</span>` : ""}</div>
               </div>
             </div>
-            <button type="button" class="btn ${c.linked ? "btn-outline" : "btn-primary"} btn-sm btn-block" data-link-car="${esc(c.id)}">
-              ${c.linked ? "⚙️ إدارة / تعديل المفاتيح" : "🔗 ربط عبر API Token"}
-            </button>
+            ${c.engine === "ecotrack_worker"
+              ? `<button type="button" class="btn btn-outline btn-sm btn-block" id="cardSyncEcotrack">🔄 مزامنة الآن (Secret)</button>`
+              : `<button type="button" class="btn ${c.linked ? "btn-outline" : "btn-primary"} btn-sm btn-block" data-link-car="${esc(c.id)}">${c.linked ? "⚙️ إدارة / تعديل المفاتيح" : "🔗 ربط عبر API Token"}</button>`}
           </div>`).join("");
 
         const q = $("wilayaSearch").value.trim().toLowerCase();
@@ -1719,7 +1809,8 @@
         const cl = e.target.closest("[data-close]");
         if (cl) { $(cl.dataset.close).classList.add("hidden"); return; }
         const lc = e.target.closest("[data-link-car]");
-        if (lc) { openCarrierModal(lc.dataset.linkCar); }
+        if (lc) { openCarrierModal(lc.dataset.linkCar); return; }
+        if (e.target.closest("#cardSyncEcotrack")) { syncEcotrackNow(); }
       });
       $("menuToggle").addEventListener("click", () => { $("sidebar").classList.add("open"); $("sbOverlay").classList.remove("hidden"); });
       $("bnMore").addEventListener("click", () => { $("sidebar").classList.add("open"); $("sbOverlay").classList.remove("hidden"); });
@@ -1728,6 +1819,7 @@
       $("exportCsvTop").addEventListener("click", () => exportCsv(state.orders));
       $("exportCsvOrders").addEventListener("click", () => exportCsv(state.orders));
       $("addManualTop").addEventListener("click", openManualModal);
+      $("syncEcotrackBtn").addEventListener("click", syncEcotrackNow);
 
       $("orderTabs").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) { state.orderTab = t.dataset.tab; state.selected.clear(); renderOrders(); } });
       $("orderSearch").addEventListener("input", renderOrders);
