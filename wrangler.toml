@@ -1,0 +1,7 @@
+name = "chic-and-elegance"
+compatibility_date = "2026-12-25"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chic-elegance-db"
+database_id = "97a32eba-48bc-4d1f-9dee-a75b987bb1c5"
