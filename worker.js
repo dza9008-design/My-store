@@ -120,20 +120,6 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    // حجب لوحة التحكم عن غير المصرّح لهم قبل أي خدمة للملفات الثابتة
-    if (path === "/admin.html" || path === "/admin" || path.startsWith("/admin/")) {
-      const ok = await isAdminRequest(request, env);
-      if (!ok) {
-        return new Response("Forbidden — Authorized Admin Only", {
-          status: 403,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "no-store, no-cache, must-revalidate",
-          },
-        });
-      }
-    }
-
     if (path === "/api/health") {
       const res = await env.DB.prepare("SELECT 1 AS ok").first();
       return jsonRes(res || { ok: 1 });
