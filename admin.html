@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم — إدارة الطلبات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #0d5e58;
+      --primary-soft: #ccfbf1;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --info: #2563eb;
+      --whatsapp: #25d366;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --radius: 14px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Cairo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    .hidden { display: none !important; }
+    .container { width: min(1240px, calc(100% - 1.5rem)); margin-inline: auto; }
+
+    /* الهيدر */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding: 0.85rem 0;
+    }
+    .brand { display: flex; align-items: center; gap: 0.6rem; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      font-weight: 800; display: grid; place-items: center;
+    }
+    .brand strong { display: block; font-size: 1.05rem; }
+    .brand small { color: var(--muted); font-size: 0.78rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .btn {
+      border: 1px solid transparent; border-radius: 10px;
+      padding: 0.5rem 0.9rem; font-weight: 700; font-size: 0.86rem;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-outline { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-danger { background: #fef2f2; border-color: #fecaca; color: var(--danger); }
+    .btn-wa { background: var(--whatsapp); color: #fff; }
+    .btn-xs { padding: 0.3rem 0.55rem; font-size: 0.76rem; border-radius: 8px; }
+
+    /* تنبيه التخزين المحلي */
+    .notice {
+      margin-top: 1rem;
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
+      border-radius: 12px; padding: 0.65rem 0.95rem; font-size: 0.84rem;
+    }
+
+    /* الإحصائيات */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.9rem;
+      margin: 1rem 0;
+    }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem;
+    }
+    .stat-card small { color: var(--muted); font-size: 0.82rem; font-weight: 600; }
+    .stat-card strong { display: block; font-size: 1.5rem; margin-top: 0.2rem; }
+    .stat-card.ok strong { color: var(--success); }
+    .stat-card.warn strong { color: var(--warning); }
+    .stat-card.primary strong { color: var(--primary); }
+
+    /* شريط الفلترة */
+    .toolbar {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 0.85rem;
+      display: flex; flex-wrap: wrap; gap: 0.65rem;
+      align-items: center; justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1; }
+    .toolbar input, .toolbar select {
+      height: 40px; border: 1px solid var(--border); border-radius: 10px;
+      padding-inline: 0.75rem; background: #f8fafc; outline: none;
+    }
+    .toolbar input { min-width: 220px; flex: 1; }
+
+    /* الجدول */
+    .table-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+      margin-bottom: 2rem;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 920px; font-size: 0.88rem; }
+    th, td { padding: 0.78rem 0.75rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 800; color: var(--muted); font-size: 0.8rem; }
+    tr:last-child td { border-bottom: 0; }
+    .order-id { font-weight: 800; color: var(--primary-dark); white-space: nowrap; }
+    .muted { color: var(--muted); font-size: 0.78rem; }
+    .phone-link { color: var(--info); font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .status-select {
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.28rem 0.5rem; font-size: 0.8rem; font-weight: 700;
+      background: #f8fafc;
+    }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .empty { text-align: center; padding: 2.5rem 1rem; color: var(--muted); }
+
+    /* المودال */
+    .backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(15, 23, 42, 0.5);
+      display: grid; place-items: center; padding: 1rem;
+    }
+    .modal {
+      background: var(--surface); border-radius: 18px;
+      width: min(500px, 100%); padding: 1.25rem;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem; }
+    .modal-head h2 { margin: 0; font-size: 1.15rem; }
+    .close-btn { border: 0; background: var(--bg); width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
+    .field { display: grid; gap: 0.22rem; margin-bottom: 0.65rem; }
+    .field label { font-size: 0.82rem; font-weight: 700; }
+    .field input, .field select {
+      height: 40px; border: 1px solid #cbd5e1; border-radius: 9px; padding-inline: 0.65rem;
+    }
+
+    /* بوليصة الطباعة */
+    .label-preview {
+      border: 2px dashed #0f172a; border-radius: 10px;
+      padding: 1rem; background: #fff; font-size: 0.9rem;
+    }
+    .label-preview h3 { margin: 0 0 0.4rem; }
+    .label-row { display: flex; justify-content: space-between; padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+
+    @media (max-width: 900px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 520px) {
+      .stats, .form-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: fixed; inset: 12px; border: 2px solid #000; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="logo" id="adminLogo">DZ</div>
+        <div>
+          <strong id="adminTitle">لوحة تحكم المتجر</strong>
+          <small>إدارة طلبات الدفع عند الاستلام (COD)</small>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="openManualBtn">+ إضافة طلب يدوي</button>
+        <button type="button" class="btn btn-outline" id="exportCsvBtn">📥 تصدير CSV</button>
+        <a href="index.html" class="btn btn-outline">↩ العودة للمتجر</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="notice">
+      ℹ️ في النسخة المجانية على GitHub Pages، تُحفظ الطلبات في هذا المتصفح (<code>localStorage</code>). لاستقبال طلبات جميع الزبائن من كل الأجهزة في مكان واحد، ضع رابط Google Sheets Webhook داخل ملف <code>data.js</code>.
+    </div>
+
+    <section class="stats">
+      <div class="stat-card">
+        <small>إجمالي الطلبات</small>
+        <strong id="statTotal">0</strong>
+      </div>
+      <div class="stat-card warn">
+        <small>جديد • قيد التأكيد</small>
+        <strong id="statNew">0</strong>
+      </div>
+      <div class="stat-card ok">
+        <small>مؤكد / تم التسليم</small>
+        <strong id="statConfirmed">0</strong>
+      </div>
+      <div class="stat-card primary">
+        <small>إجمالي المبيعات (بدون الملغاة)</small>
+        <strong id="statRevenue">0 دج</strong>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <input type="search" id="searchInput" placeholder="ابحث بالاسم، الهاتف، رقم الطلب أو الولاية..." />
+        <select id="statusFilter">
+          <option value="all">جميع الحالات</option>
+          <option value="جديد • قيد التأكيد">جديد • قيد التأكيد</option>
+          <option value="مؤكد">مؤكد</option>
+          <option value="تم الشحن">تم الشحن</option>
+          <option value="تم التسليم">تم التسليم</option>
+          <option value="ملغى">ملغى</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-danger" id="clearAllBtn">🗑 مسح جميع الطلبات</button>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>رقم الطلب</th>
+              <th>الزبون</th>
+              <th>الولاية والعنوان</th>
+              <th>المنتجات</th>
+              <th>الإجمالي</th>
+              <th>الحالة</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTbody"></tbody>
+        </table>
+      </div>
+      <div class="empty hidden" id="emptyState">لا توجد طلبات مطابقة حالياً.</div>
+    </section>
+  </main>
+
+  <!-- نافذة إضافة طلب يدوي -->
+  <div class="backdrop hidden" id="manualModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>إضافة طلب يدوي</h2>
+        <button type="button" class="close-btn" id="closeManualBtn">×</button>
+      </div>
+      <form id="manualForm">
+        <div class="form-grid">
+          <div class="field">
+            <label>الاسم الكامل *</label>
+            <input type="text" id="mName" required />
+          </div>
+          <div class="field">
+            <label>رقم الهاتف *</label>
+            <input type="tel" id="mPhone" dir="ltr" maxlength="10" required placeholder="0555000000" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>الولاية *</label>
+            <select id="mWilaya" required></select>
+          </div>
+          <div class="field">
+            <label>البلدية / العنوان *</label>
+            <input type="text" id="mCommune" required />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>المنتج *</label>
+            <select id="mProduct" required></select>
+          </div>
+          <div class="field">
+            <label>الكمية *</label>
+            <input type="number" id="mQty" min="1" max="50" value="1" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>نوع التوصيل</label>
+          <select id="mDelivery">
+            <option value="home">للمنزل</option>
+            <option value="desk">للمكتب (Stop Desk)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:.7rem">حفظ الطلب</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة معاينة وطباعة بوليصة الشحن -->
+  <div class="backdrop hidden" id="labelModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>بوليصة الشحن (Bon de livraison)</h2>
+        <button type="button" class="close-btn" id="closeLabelBtn">×</button>
+      </div>
+      <div class="label-preview" id="printArea"></div>
+      <div class="actions" style="margin-top:.9rem;justify-content:flex-end">
+        <button type="button" class="btn btn-primary" onclick="window.print()">🖨 طباعة البوليصة</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const ORDERS_KEY = "dzstore_orders";
+      const STATUSES = ["جديد • قيد التأكيد", "مؤكد", "تم الشحن", "تم التسليم", "ملغى"];
+      const CFG = window.STORE_CONFIG || { brandLogo: "DZ", brandName: "DZ Store" };
+
+      const $ = (id) => document.getElementById(id);
+      const escapeHtml = (s) =>
+        String(s ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
+
+      let orders = [];
+      try {
+        orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
+      } catch {
+        orders = [];
+      }
+
+      $("adminLogo").textContent = CFG.brandLogo;
+      $("adminTitle").textContent = `لوحة تحكم ${CFG.brandName}`;
+
+      function save() {
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      }
+
+      function populateManualSelects() {
+        $("mWilaya").innerHTML = (window.WILAYAS || [])
+          .map((w) => `<option value="${w.code}">${w.code} — ${escapeHtml(w.ar)}</option>`)
+          .join("");
+        $("mProduct").innerHTML = (window.PRODUCTS || [])
+          .map((p) => `<option value="${p.id}">${escapeHtml(p.title.ar)} (${money(p.price)})</option>`)
+          .join("");
+      }
+
+      function renderStats() {
+        const active = orders.filter((o) => o.status !== "ملغى");
+        const newCount = orders.filter((o) => !o.status || o.status === "جديد • قيد التأكيد").length;
+        const confirmed = orders.filter((o) => o.status === "مؤكد" || o.status === "تم التسليم").length;
+        const revenue = active.reduce((s, o) => s + (Number(o.total) || 0), 0);
+        $("statTotal").textContent = orders.length;
+        $("statNew").textContent = newCount;
+        $("statConfirmed").textContent = confirmed;
+        $("statRevenue").textContent = money(revenue);
+      }
+
+      function getFiltered() {
+        const q = $("searchInput").value.trim().toLowerCase();
+        const st = $("statusFilter").value;
+        return orders.filter((o) => {
+          const status = o.status || "جديد • قيد التأكيد";
+          if (st !== "all" && status !== st) return false;
+          if (!q) return true;
+          const hay = `${o.id} ${o.customer?.name} ${o.customer?.phone} ${o.customer?.wilayaName} ${o.customer?.commune}`.toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      function buildWaConfirm(o) {
+        const phone = String(o.customer?.phone || "").replace(/^0/, "213");
+        const msg = [
+          `مرحباً ${o.customer?.name}، معك متجر ${CFG.brandName} بخصوص طلبك رقم ${o.id}.`,
+          `الولاية: ${o.customer?.wilayaCode} - ${o.customer?.wilayaName} (${o.customer?.commune})`,
+          `المبلغ الإجمالي مع التوصيل: ${money(o.total)}`,
+          `هل نؤكد لك الطلب ونرسله للتوصيل؟`,
+        ].join("\n");
+        return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+      }
+
+      function renderTable() {
+        renderStats();
+        const list = getFiltered();
+        $("emptyState").classList.toggle("hidden", list.length > 0);
+        $("ordersTbody").innerHTML = list
+          .map((o) => {
+            const curStatus = o.status || STATUSES[0];
+            const itemsHtml = (o.items || [])
+              .map((i) => `<div>• ${escapeHtml(i.title)} <strong>×${i.qty}</strong>${i.variant ? ` <span class="muted">(${escapeHtml(i.variant)})</span>` : ""}</div>`)
+              .join("");
+            const delivLabel = o.deliveryType === "desk" ? "مكتب (Stop Desk)" : "للمنزل";
+            return `
+            <tr>
+              <td>
+                <div class="order-id" dir="ltr">${escapeHtml(o.id)}</div>
+                <div class="muted">${escapeHtml(o.createdAt || "")}</div>
+              </td>
+              <td>
+                <strong>${escapeHtml(o.customer?.name)}</strong><br/>
+                <a class="phone-link" href="tel:${escapeHtml(o.customer?.phone)}" dir="ltr">${escapeHtml(o.customer?.phone)}</a>
+              </td>
+              <td>
+                <strong>${escapeHtml(o.customer?.wilayaCode)} - ${escapeHtml(o.customer?.wilayaName)}</strong>
+                <div class="muted">${escapeHtml(o.customer?.commune)} • ${delivLabel}</div>
+              </td>
+              <td>${itemsHtml}</td>
+              <td>
+                <strong>${money(o.total)}</strong>
+                <div class="muted">توصيل: ${money(o.shipping)}</div>
+              </td>
+              <td>
+                <select class="status-select" data-status-id="${escapeHtml(o.id)}">
+                  ${STATUSES.map((s) => `<option value="${s}" ${curStatus === s ? "selected" : ""}>${s}</option>`).join("")}
+                </select>
+              </td>
+              <td>
+                <div class="row-actions">
+                  <a class="btn btn-wa btn-xs" href="${buildWaConfirm(o)}" target="_blank" rel="noopener noreferrer">واتساب</a>
+                  <button type="button" class="btn btn-outline btn-xs" data-print-id="${escapeHtml(o.id)}">بوليصة</button>
+                  <button type="button" class="btn btn-danger btn-xs" data-del-id="${escapeHtml(o.id)}">حذف</button>
+                </div>
+              </td>
+            </tr>`;
+          })
+          .join("");
+      }
+
+      function exportCsv() {
+        const list = getFiltered();
+        if (!list.length) return alert("لا توجد طلبات لتصديرها.");
+        const headers = ["OrderID", "Date", "Status", "Name", "Phone", "WilayaCode", "Wilaya", "Commune", "Delivery", "Items", "Subtotal", "Discount", "Shipping", "Total"];
+        const escCsv = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+        const rows = list.map((o) => {
+          const items = (o.items || []).map((i) => `${i.title} x${i.qty}`).join(" | ");
+          return [
+            o.id, o.createdAt, o.status || STATUSES[0],
+            o.customer?.name, o.customer?.phone, o.customer?.wilayaCode, o.customer?.wilayaName, o.customer?.commune,
+            o.deliveryType === "desk" ? "Stop Desk" : "Home",
+            items, o.subtotal, o.discount || 0, o.shipping || 0, o.total,
+          ].map(escCsv).join(",");
+        });
+        const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `orders-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      function showLabel(id) {
+        const o = orders.find((x) => x.id === id);
+        if (!o) return;
+        $("printArea").innerHTML = `
+          <h3>${escapeHtml(CFG.brandName)} — بوليصة توصيل</h3>
+          <div class="label-row"><span>رقم الطلب</span><strong dir="ltr">${escapeHtml(o.id)}</strong></div>
+          <div class="label-row"><span>المستلم</span><strong>${escapeHtml(o.customer?.name)}</strong></div>
+          <div class="label-row"><span>الهاتف</span><strong dir="ltr">${escapeHtml(o.customer?.phone)}</strong></div>
+          <div class="label-row"><span>الولاية</span><strong>${escapeHtml(o.customer?.wilayaCode)} - ${escapeHtml(o.customer?.wilayaName)}</strong></div>
+          <div class="label-row"><span>البلدية / العنوان</span><span>${escapeHtml(o.customer?.commune)}</span></div>
+          <div class="label-row"><span>نوع التوصيل</span><span>${o.deliveryType === "desk" ? "مكتب (Stop Desk)" : "للمنزل"}</span></div>
+          <div class="label-row"><span>المنتجات</span><span>${(o.items || []).map((i) => `${escapeHtml(i.title)} ×${i.qty}`).join("، ")}</span></div>
+          <div class="label-row" style="font-size:1.1rem;border-bottom:0;margin-top:.4rem">
+            <strong>المبلغ المستحق عند الاستلام (COD)</strong>
+            <strong>${money(o.total)}</strong>
+          </div>`;
+        $("labelModal").classList.remove("hidden");
+      }
+
+      // الأحداث
+      $("searchInput").addEventListener("input", renderTable);
+      $("statusFilter").addEventListener("change", renderTable);
+      $("exportCsvBtn").addEventListener("click", exportCsv);
+
+      $("ordersTbody").addEventListener("change", (e) => {
+        const sel = e.target.closest("[data-status-id]");
+        if (!sel) return;
+        const o = orders.find((x) => x.id === sel.dataset.statusId);
+        if (o) {
+          o.status = sel.value;
+          save();
+          renderStats();
+        }
+      });
+
+      $("ordersTbody").addEventListener("click", (e) => {
+        const delBtn = e.target.closest("[data-del-id]");
+        if (delBtn) {
+          if (confirm("هل أنت متأكد من حذف هذا الطلب؟")) {
+            orders = orders.filter((x) => x.id !== delBtn.dataset.delId);
+            save();
+            renderTable();
+          }
+          return;
+        }
+        const printBtn = e.target.closest("[data-print-id]");
+        if (printBtn) showLabel(printBtn.dataset.printId);
+      });
+
+      $("clearAllBtn").addEventListener("click", () => {
+        if (!orders.length) return;
+        if (confirm("سيتم مسح جميع الطلبات المحفوظة في هذا المتصفح. متأكد؟")) {
+          orders = [];
+          save();
+          renderTable();
+        }
+      });
+
+      $("openManualBtn").addEventListener("click", () => $("manualModal").classList.remove("hidden"));
+      $("closeManualBtn").addEventListener("click", () => $("manualModal").classList.add("hidden"));
+      $("closeLabelBtn").addEventListener("click", () => $("labelModal").classList.add("hidden"));
+
+      $("manualForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const w = (window.WILAYAS || []).find((x) => x.code === $("mWilaya").value);
+        const p = (window.PRODUCTS || []).find((x) => x.id === $("mProduct").value);
+        const qty = Math.max(1, Number($("mQty").value) || 1);
+        const deliv = $("mDelivery").value;
+        const shipping = w ? (deliv === "desk" ? w.desk : w.home) : 0;
+        const subtotal = p ? p.price * qty : 0;
+        orders.unshift({
+          id: `DZ-${Date.now().toString().slice(-6)}M`,
+          createdAt: new Date().toLocaleString("fr-DZ"),
+          status: STATUSES[0],
+          customer: {
+            name: $("mName").value.trim(),
+            phone: $("mPhone").value.replace(/\D/g, ""),
+            wilayaCode: w?.code || "",
+            wilayaName: w?.ar || "",
+            commune: $("mCommune").value.trim(),
+          },
+          deliveryType: deliv,
+          coupon: "",
+          items: [{ id: p?.id || "", title: p?.title?.ar || "", variant: "", qty, price: subtotal }],
+          subtotal,
+          discount: 0,
+          shipping,
+          total: subtotal + shipping,
+        });
+        save();
+        $("manualForm").reset();
+        $("manualModal").classList.add("hidden");
+        renderTable();
+      });
+
+      populateManualSelects();
+      renderTable();
+    })();
+  </script>
+</body>
+</html>
