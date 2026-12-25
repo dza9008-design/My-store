@@ -48,7 +48,6 @@
     .hidden { display: none !important; }
     .muted { color: var(--muted); font-size: 12px; }
 
-    /* الهيكل الرئيسي — مع min-width:0 لمنع أي تمدد أفقي */
     .app { display: flex; width: 100%; max-width: 100%; min-height: 100dvh; }
     .sidebar {
       width: var(--sb-w); background: var(--sidebar); color: var(--sidebar-text);
@@ -72,7 +71,7 @@
     .nav-btn {
       width: 100%; border: 0; background: transparent; color: var(--sidebar-text);
       padding: 9px 11px; border-radius: 10px; display: flex; align-items: center; gap: 9px;
-      cursor: pointer; text-align: right; font-weight: 600; font-size: 13.5px;
+      cursor: pointer; text-align: right; font-weight: 600; font-size: 13.5px; text-decoration: none;
     }
     .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
     .nav-btn.active { background: var(--primary); color: #fff; }
@@ -97,10 +96,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     .tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
-    .tb-left h1 {
-      margin: 0; font-size: 16px; font-weight: 800;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
+    .tb-left h1 { margin: 0; font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .menu-toggle {
       display: none; border: 1px solid var(--border); background: #fff;
       width: 36px; height: 36px; border-radius: 10px; cursor: pointer;
@@ -114,7 +110,6 @@
     }
     .view { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }
 
-    /* الأزرار */
     .btn {
       border: 1px solid transparent; border-radius: 10px; padding: 7px 12px;
       font-weight: 700; font-size: 13px; display: inline-flex; align-items: center;
@@ -135,7 +130,6 @@
     .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
     .btn-block { width: 100%; }
 
-    /* البطاقات */
     .card {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); box-shadow: var(--shadow);
@@ -153,7 +147,6 @@
     }
     .notice.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
 
-    /* الشبكات */
     .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
     .kpi {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -171,7 +164,6 @@
     .grid-2-eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
-    /* التبويبات */
     .tabs {
       display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px;
       border-bottom: 1px solid var(--border); background: var(--surface-alt);
@@ -188,7 +180,6 @@
     .tab.active .b { background: rgba(255,255,255,.2); color: #fff; }
     .tab.warn .b { background: var(--bad-bg); color: var(--bad); }
 
-    /* شريط البحث والأدوات */
     .toolbar {
       padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px;
       align-items: center; border-bottom: 1px solid var(--border); width: 100%; min-width: 0;
@@ -206,7 +197,6 @@
       display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px;
     }
 
-    /* الجداول (للحاسوب) */
     .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
     th, td { padding: 10px 11px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; }
@@ -216,14 +206,13 @@
     .thumb { width: 42px; height: 42px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0; }
     .empty { padding: 32px 14px; text-align: center; color: var(--muted); }
 
-    /* بطاقات الهاتف (Mobile Cards) */
     .m-list { display: none; padding: 10px; gap: 10px; flex-direction: column; width: 100%; min-width: 0; }
     .m-card {
       border: 1px solid var(--border); border-radius: 13px; background: #fff;
       padding: 12px; display: flex; flex-direction: column; gap: 8px;
       box-shadow: 0 1px 4px rgba(15,23,42,.04); width: 100%; min-width: 0;
     }
-    .m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .m-meta { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
     .m-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
     .m-items { background: var(--surface-alt); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; }
@@ -234,7 +223,6 @@
       font-size: 12px; font-weight: 700; background: var(--surface-alt); width: 100%;
     }
 
-    /* الشارات */
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
@@ -245,14 +233,12 @@
     .b-amber { background: var(--warn-bg); color: var(--warn); }
     .b-red { background: var(--bad-bg); color: var(--bad); }
 
-    /* الرسوم البيانية */
     .bar-chart { display: flex; flex-direction: column; gap: 10px; }
     .bar-row { display: grid; grid-template-columns: 95px minmax(0, 1fr) 68px; align-items: center; gap: 8px; font-size: 12px; }
     .bar-track { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary), #14b8a6); border-radius: 999px; }
     .svg-chart { width: 100%; height: 195px; display: block; }
 
-    /* النماذج */
     .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; min-width: 0; }
     .field label { font-size: 12.5px; font-weight: 700; }
@@ -264,7 +250,6 @@
       max-height: 240px; margin: 8px 0 0; width: 100%;
     }
 
-    /* بطاقات شركات التوصيل */
     .carrier-card {
       border: 1.5px solid var(--border); border-radius: 14px; padding: 13px;
       background: #fff; display: flex; flex-direction: column; gap: 8px; min-width: 0;
@@ -277,7 +262,6 @@
       font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0;
     }
 
-    /* الشريط السفلي للهاتف */
     .bottom-nav {
       display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
       background: rgba(255,255,255,.97); backdrop-filter: blur(12px);
@@ -298,7 +282,6 @@
       min-width: 15px; height: 15px; border-radius: 999px; display: grid; place-items: center; padding-inline: 3px;
     }
 
-    /* المودال */
     .backdrop {
       position: fixed; inset: 0; z-index: 80; background: rgba(15,23,42,.55);
       display: grid; place-items: center; padding: 12px; overflow-y: auto;
@@ -353,7 +336,6 @@
 <body>
   <div class="sb-overlay hidden" id="sbOverlay"></div>
   <div class="app">
-    <!-- القائمة الجانبية -->
     <aside class="sidebar" id="sidebar">
       <div class="sb-brand">
         <div class="sb-logo" id="sbLogo">DZ</div>
@@ -370,6 +352,7 @@
 
         <div class="sb-group">إدارة المتجر</div>
         <button class="nav-btn" data-view="products"><span class="ico">📦</span>المنتجات والمخزون<span class="cnt" id="navProdCnt">0</span></button>
+        <a class="nav-btn" href="product-editor.html"><span class="ico">➕</span>إضافة منتج جديد</a>
         <button class="nav-btn" data-view="customers"><span class="ico">👥</span>العملاء (CRM)</button>
         <button class="nav-btn" data-view="coupons"><span class="ico">🎟️</span>الكوبونات والعروض</button>
         <button class="nav-btn" data-view="shipping"><span class="ico">🚚</span>التوصيل وAPI</button>
@@ -386,7 +369,6 @@
       </div>
     </aside>
 
-    <!-- المحتوى -->
     <div class="main">
       <header class="topbar">
         <div class="tb-left">
@@ -408,8 +390,8 @@
             <div class="card-head"><h2>⚡ إجراءات سريعة</h2></div>
             <div class="card-body" style="display:flex;flex-wrap:wrap;gap:8px">
               <button type="button" class="btn btn-primary btn-sm" data-goto="orders">📥 إدارة الطلبات</button>
+              <a href="product-editor.html" class="btn btn-outline btn-sm">➕ إضافة منتج</a>
               <button type="button" class="btn btn-outline btn-sm" data-goto="shipping">🚚 ربط شركة توصيل (API)</button>
-              <button type="button" class="btn btn-outline btn-sm" data-goto="products">📦 إضافة منتج</button>
               <button type="button" class="btn btn-outline btn-sm" data-goto="coupons">🎟️ إنشاء كوبون</button>
               <button type="button" class="btn btn-outline btn-sm" data-goto="settings">⚙️ تخصيص المتجر</button>
             </div>
@@ -453,7 +435,6 @@
               <button type="button" class="btn btn-bad btn-sm" data-bulk="delete">حذف</button>
             </div>
 
-            <!-- جدول الحاسوب -->
             <div class="table-wrap desk-only">
               <table>
                 <thead>
@@ -472,9 +453,7 @@
               </table>
             </div>
 
-            <!-- بطاقات الهاتف -->
             <div class="m-list" id="ordersMobile"></div>
-
             <div class="empty hidden" id="ordersEmpty">لا توجد طلبات في هذا التبويب.</div>
           </div>
         </section>
@@ -486,7 +465,7 @@
               <h2>📦 المنتجات والمخزون</h2>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <button type="button" class="btn btn-outline btn-sm" id="copyProductsJsBtn">📋 نسخ data.js</button>
-                <button type="button" class="btn btn-primary btn-sm" id="addProdBtn">+ إضافة منتج</button>
+                <a href="product-editor.html" class="btn btn-primary btn-sm">+ إضافة منتج</a>
               </div>
             </div>
             <div class="table-wrap desk-only">
@@ -538,10 +517,10 @@
           </div>
         </section>
 
-        <!-- 6. التوصيل والربط عبر API -->
+        <!-- 6. التوصيل وAPI -->
         <section id="view-shipping" class="view hidden">
           <div class="notice warn">
-            <strong>مهم للربط النهائي الفعلي (API Token):</strong> المتصفح يمنع إرسال طلبات API مباشرة من GitHub Pages بسبب حماية <strong>CORS</strong>. فعّل <strong>رابط الـ Proxy</strong> (مجاني عبر Cloudflare Worker — الكود الجاهز بالأسفل) وبعد إدخال <code>API ID</code> و<code>API Token</code> والضغط على <strong>ربط واختبار</strong>، يتم إنشاء الطرد وإرجاع رقم التتبع الحقيقي مباشرة!
+            <strong>مهم للربط النهائي الفعلي (API Token):</strong> المتصفح يمنع إرسال طلبات API مباشرة من GitHub Pages بسبب حماية <strong>CORS</strong>. فعّل <strong>رابط الـ Proxy</strong> (مجاني عبر Cloudflare Worker — الكود بالأسفل) وبعد إدخال <code>API ID</code> و<code>API Token</code> يتم إنشاء الطرد وإرجاع رقم التتبع الحقيقي مباشرة!
           </div>
 
           <div class="card">
@@ -562,7 +541,7 @@
                 <button type="button" class="btn btn-outline btn-sm" id="toggleWorkerCodeBtn">📄 إظهار كود Cloudflare Worker المجاني</button>
               </div>
               <div id="workerCodeWrap" class="hidden" style="margin-top:10px">
-                <p class="muted" style="margin:0 0 4px">1. ادخل Cloudflare Workers ← أنشئ Worker ← الصق الكود ← Deploy ← انسخ الرابط وضعه في الحقل بالأعلى:</p>
+                <p class="muted" style="margin:0 0 4px">1. افتح Cloudflare Workers ← Create Worker ← الصق الكود ← Deploy ← انسخ الرابط وضعه بالأعلى:</p>
                 <pre class="code-box" id="workerCode">export default {
   async fetch(req) {
     if (req.method === "OPTIONS") {
@@ -699,7 +678,7 @@
             <div class="card">
               <div class="card-head"><h2>💾 النسخ الاحتياطي وتزامن الأجهزة</h2></div>
               <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
-                <p class="muted" style="margin:0">صدّر بيانات متجرك لنقلها بين الهاتف والحاسوب بسهولة، أو انسخ الإعدادات لملف <code>data.js</code> على GitHub لتظهر لكل الزبائن.</p>
+                <p class="muted" style="margin:0">صدّر بيانات متجرك لنقلها بين الهاتف والحاسوب، أو انسخ التعديلات لملف <code>data.js</code> على GitHub لتظهر لكل الزبائن.</p>
                 <button type="button" class="btn btn-primary btn-block" id="exportJsonBtn">📥 تحميل نسخة احتياطية JSON</button>
                 <label class="btn btn-outline btn-block">📂 استيراد نسخة JSON<input type="file" id="importJsonInput" accept="application/json" class="hidden" /></label>
                 <button type="button" class="btn btn-dark btn-block" id="copyFullDataBtn">📋 نسخ التعديلات لملف data.js</button>
@@ -720,22 +699,22 @@
     <button class="bn-btn" id="bnMore"><span class="ico">☰</span>المزيد</button>
   </nav>
 
-  <!-- مودال ربط شركة توصيل (API Token) -->
+  <!-- مودال ربط شركة توصيل -->
   <div class="backdrop hidden" id="carrierModal">
     <div class="modal">
       <div class="modal-head"><h3 id="cmTitle">ربط شركة التوصيل</h3><button type="button" class="close-btn" data-close="carrierModal">×</button></div>
       <form id="carrierForm">
         <input type="hidden" id="cmId" />
         <div class="field hidden" id="cmUrlWrap">
-          <label>عنوان EcoTrack (مثال: https://dhd.ecotrack.dz)</label>
+          <label>عنوان EcoTrack (مثال: https://your-courier.ecotrack.dz)</label>
           <input type="url" id="cmUrl" dir="ltr" placeholder="https://your-courier.ecotrack.dz" />
         </div>
         <div class="field hidden" id="cmApiIdWrap">
-          <label id="cmApiIdLabel">API ID / Tenant</label>
+          <label id="cmApiIdLabel">API ID / Key</label>
           <input type="text" id="cmApiId" dir="ltr" placeholder="أدخل API ID" />
         </div>
         <div class="field">
-          <label id="cmTokenLabel">API Token (المفتاح السري) *</label>
+          <label>API Token (المفتاح السري) *</label>
           <input type="text" id="cmToken" dir="ltr" required placeholder="الصق API Token هنا" />
         </div>
         <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="cmDefault" /> تعيين كشركة توصيل افتراضية</label>
@@ -770,29 +749,6 @@
           <div class="field"><label>شركة التوصيل</label><select id="mCarrier"></select></div>
         </div>
         <button type="submit" class="btn btn-primary btn-block">حفظ الطلب</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- مودال إضافة/تعديل منتج -->
-  <div class="backdrop hidden" id="prodModal">
-    <div class="modal">
-      <div class="modal-head"><h3 id="prodModalTitle">إضافة منتج</h3><button type="button" class="close-btn" data-close="prodModal">×</button></div>
-      <form id="prodForm">
-        <input type="hidden" id="pId" />
-        <div class="field"><label>اسم المنتج (عربي) *</label><input type="text" id="pTitleAr" required /></div>
-        <div class="field"><label>اسم المنتج (فرنسي)</label><input type="text" id="pTitleFr" /></div>
-        <div class="form-grid">
-          <div class="field"><label>التصنيف</label><select id="pCat"></select></div>
-          <div class="field"><label>المخزون</label><input type="number" id="pStock" min="0" value="10" required /></div>
-        </div>
-        <div class="form-grid">
-          <div class="field"><label>السعر (دج) *</label><input type="number" id="pPrice" min="0" required /></div>
-          <div class="field"><label>السعر قبل الخصم</label><input type="number" id="pOldPrice" min="0" value="0" /></div>
-        </div>
-        <div class="field"><label>رابط الصورة</label><input type="url" id="pImg" dir="ltr" placeholder="https://..." /></div>
-        <div class="field"><label>وصف مختصر</label><textarea id="pDesc" rows="2"></textarea></div>
-        <button type="submit" class="btn btn-primary btn-block">حفظ المنتج</button>
       </form>
     </div>
   </div>
@@ -838,6 +794,26 @@
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
       const normStatus = (s) => (!s || s.includes("جديد")) ? "جديد" : s;
 
+      // إصلاح وتحديث بيانات شركات التوصيل القديمة تلقائياً (لمنع خطأ HTTP 405)
+      function loadCarriers() {
+        const saved = read(K.CARRIERS, []);
+        if (!Array.isArray(saved) || !saved.length) return structuredClone(DEFAULT_CARRIERS);
+        const merged = DEFAULT_CARRIERS.map((def) => {
+          const old = saved.find((x) => x.id === def.id);
+          if (!old) return structuredClone(def);
+          return {
+            ...def,
+            apiId: old.apiId || "",
+            token: old.token || "",
+            baseUrl: def.needsUrl ? (old.baseUrl || "") : def.baseUrl,
+            linked: Boolean(old.linked && old.token),
+            isDefault: Boolean(old.isDefault),
+          };
+        });
+        save(K.CARRIERS, merged);
+        return merged;
+      }
+
       const state = {
         view: "overview",
         orderTab: "all",
@@ -846,7 +822,7 @@
         products: read(K.PRODS, structuredClone(window.PRODUCTS || [])),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
-        carriers: read(K.CARRIERS, structuredClone(DEFAULT_CARRIERS)),
+        carriers: loadCarriers(),
         settings: Object.assign({
           brandName: window.STORE_CONFIG?.brandName || "DZ Store",
           brandLogo: window.STORE_CONFIG?.brandLogo || "DZ",
@@ -870,7 +846,7 @@
       let toastT;
       function toast(msg) {
         const el = $("toast"); el.textContent = msg; el.classList.remove("hidden");
-        clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 2500);
+        clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 2600);
       }
       function copyText(txt, msg = "تم النسخ!") {
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
@@ -902,23 +878,14 @@
         $("navProdCnt").textContent = state.products.length;
       }
 
-      // ===== محرك الربط الحقيقي بشركات التوصيل عبر API =====
       async function apiCall(targetUrl, method, headers, body) {
+        if (!/^https?:\/\//i.test(targetUrl)) throw new Error("رابط API غير صالح");
         const proxy = (state.settings.courierProxyUrl || "").trim();
-        if (proxy) {
-          const res = await fetch(proxy, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: targetUrl, method, headers, body }),
-          });
-          const text = await res.text();
-          let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
-          return { ok: res.ok, status: res.status, data };
-        }
-        const res = await fetch(targetUrl, {
-          method,
-          headers: { "Content-Type": "application/json", ...headers },
-          body: body ? JSON.stringify(body) : undefined,
+        if (!proxy) throw new Error("أضف رابط Proxy (Cloudflare Worker) أولاً");
+        const res = await fetch(proxy, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: targetUrl, method, headers, body }),
         });
         const text = await res.text();
         let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
@@ -928,29 +895,23 @@
       function buildCarrierRequest(c, mode, order = null) {
         const originW = state.wilayas.find((w) => w.code === state.settings.originWilaya) || { code: "16", fr: "Alger" };
         const base = (c.baseUrl || "").replace(/\/+$/, "");
+        if (!/^https?:\/\//i.test(base)) throw new Error("عنوان شركة التوصيل غير مكتمل");
         if (c.engine === "yalidine") {
           const headers = { "X-API-ID": c.apiId, "X-API-TOKEN": c.token };
           if (mode === "test") return { url: `${base}/v1/wilayas/`, method: "GET", headers };
           const parts = String(order.customer?.name || "Client").trim().split(/\s+/);
           const toW = state.wilayas.find((w) => w.code === order.customer?.wilayaCode);
           return {
-            url: `${base}/v1/parcels/`,
-            method: "POST",
-            headers,
+            url: `${base}/v1/parcels/`, method: "POST", headers,
             body: [{
-              order_id: order.id,
-              from_wilaya_name: originW.fr,
-              firstname: parts[0] || "Client",
-              familyname: parts.slice(1).join(" ") || parts[0] || "DZ",
-              contact_phone: order.customer?.phone,
-              address: order.customer?.commune,
-              to_commune_name: order.customer?.commune,
-              to_wilaya_name: toW?.fr || order.customer?.wilayaName,
+              order_id: order.id, from_wilaya_name: originW.fr,
+              firstname: parts[0] || "Client", familyname: parts.slice(1).join(" ") || parts[0] || "DZ",
+              contact_phone: order.customer?.phone, address: order.customer?.commune,
+              to_commune_name: order.customer?.commune, to_wilaya_name: toW?.fr || order.customer?.wilayaName,
               product_list: (order.items || []).map((i) => `${i.title} x${i.qty}`).join(", "),
               price: Math.round(Number(order.subtotal || order.total)),
               freeshipping: Boolean(order.shipping === 0),
-              is_stopdesk: order.deliveryType === "desk",
-              has_exchange: false,
+              is_stopdesk: order.deliveryType === "desk", has_exchange: false,
             }],
           };
         }
@@ -958,20 +919,13 @@
           const headers = { Authorization: `Bearer ${c.token}` };
           if (mode === "test") return { url: `${base}/api/v1/get/wilayas?api_token=${encodeURIComponent(c.token)}`, method: "GET", headers };
           return {
-            url: `${base}/api/v1/create/order`,
-            method: "POST",
-            headers,
+            url: `${base}/api/v1/create/order`, method: "POST", headers,
             body: {
-              reference: order.id,
-              nom_client: order.customer?.name,
-              telephone: order.customer?.phone,
-              adresse: order.customer?.commune,
-              commune: order.customer?.commune,
-              code_wilaya: Number(order.customer?.wilayaCode),
-              montant: Math.round(Number(order.total)),
+              reference: order.id, nom_client: order.customer?.name, telephone: order.customer?.phone,
+              adresse: order.customer?.commune, commune: order.customer?.commune,
+              code_wilaya: Number(order.customer?.wilayaCode), montant: Math.round(Number(order.total)),
               produit: (order.items || []).map((i) => `${i.title} x${i.qty}`).join(", "),
-              type: 1,
-              stop_desk: order.deliveryType === "desk" ? 1 : 0,
+              type: 1, stop_desk: order.deliveryType === "desk" ? 1 : 0,
             },
           };
         }
@@ -979,19 +933,12 @@
           const headers = { token: c.token, key: c.apiId };
           if (mode === "test") return { url: `${base}/api_v1/lire`, method: "POST", headers, body: {} };
           return {
-            url: `${base}/api_v1/add_colis`,
-            method: "POST",
-            headers,
+            url: `${base}/api_v1/add_colis`, method: "POST", headers,
             body: {
               Colis: [{
-                Tracking: order.id,
-                TypeLivraison: order.deliveryType === "desk" ? "1" : "0",
-                TypeColis: "0",
-                Client: order.customer?.name,
-                MobileA: order.customer?.phone,
-                Adresse: order.customer?.commune,
-                IDWilaya: String(Number(order.customer?.wilayaCode)),
-                Commune: order.customer?.commune,
+                Tracking: order.id, TypeLivraison: order.deliveryType === "desk" ? "1" : "0", TypeColis: "0",
+                Client: order.customer?.name, MobileA: order.customer?.phone, Adresse: order.customer?.commune,
+                IDWilaya: String(Number(order.customer?.wilayaCode)), Commune: order.customer?.commune,
                 Total: String(Math.round(Number(order.total))),
                 TProduit: (order.items || []).map((i) => `${i.title} x${i.qty}`).join(", "),
               }],
@@ -1002,12 +949,10 @@
           const headers = { Authorization: `Bearer ${c.token}` };
           if (mode === "test") return { url: `${base}/api/public/get/wilayas`, method: "GET", headers };
           return {
-            url: `${base}/api/public/create/order`,
-            method: "POST",
-            headers,
+            url: `${base}/api/public/create/order`, method: "POST", headers,
             body: {
-              api_token: c.token, user_guid: c.apiId,
-              reference: order.id, client: order.customer?.name, phone: order.customer?.phone,
+              api_token: c.token, user_guid: c.apiId, reference: order.id,
+              client: order.customer?.name, phone: order.customer?.phone,
               adresse: order.customer?.commune, wilaya_id: Number(order.customer?.wilayaCode),
               commune: order.customer?.commune, montant: Math.round(Number(order.total)),
               produit: (order.items || []).map((i) => `${i.title} x${i.qty}`).join(", "),
@@ -1015,16 +960,12 @@
             },
           };
         }
-        // Maystro
         const headers = { Authorization: `Token ${c.token}` };
         if (mode === "test") return { url: `${base}/api/shared/wilayas/`, method: "GET", headers };
         return {
-          url: `${base}/api/stores/orders/`,
-          method: "POST",
-          headers,
+          url: `${base}/api/stores/orders/`, method: "POST", headers,
           body: {
-            external_order_id: order.id,
-            customer_name: order.customer?.name,
+            external_order_id: order.id, customer_name: order.customer?.name,
             customer_phone: order.customer?.phone,
             destination_text: `${order.customer?.wilayaName} - ${order.customer?.commune}`,
             total_price: Math.round(Number(order.total)),
@@ -1036,16 +977,8 @@
         const o = state.orders.find((x) => x.id === orderId);
         if (!o) return;
         const c = state.carriers.find((x) => x.name === o.carrier && x.linked) || state.carriers.find((x) => x.isDefault && x.linked) || state.carriers.find((x) => x.linked);
-        if (!c) {
-          toast("اربط شركة توصيل أولاً من قسم التوصيل وAPI");
-          switchView("shipping");
-          return;
-        }
-        if (!state.settings.courierProxyUrl) {
-          toast("أضف رابط Proxy (Cloudflare Worker) أولاً لإرسال فعلي");
-          switchView("shipping");
-          return;
-        }
+        if (!c) { toast("اربط شركة توصيل أولاً من قسم التوصيل وAPI"); switchView("shipping"); return; }
+        if (!state.settings.courierProxyUrl) { toast("أضف رابط Proxy (Cloudflare Worker) أولاً"); switchView("shipping"); return; }
         toast(`جارٍ الإرسال إلى ${c.name}...`);
         try {
           const req = buildCarrierRequest(c, "create", o);
@@ -1053,18 +986,14 @@
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const d = res.data || {};
           const tracking = d[o.id]?.tracking || d.tracking || d.Tracking || d.data?.tracking || d.colis?.[0]?.tracking || d.id || "";
-          o.carrier = c.name;
-          o.tracking = tracking || "SENT";
-          o.status = "قيد التحضير";
-          save(K.ORDERS, state.orders);
-          renderCurrent();
+          o.carrier = c.name; o.tracking = tracking || "SENT"; o.status = "قيد التحضير";
+          save(K.ORDERS, state.orders); renderCurrent();
           toast(tracking ? `تم الإرسال! تتبع: ${tracking}` : `تم إرسال الطلب إلى ${c.name}`);
         } catch (err) {
-          toast(`فشل الإرسال (${err.message}). تأكد من المفاتيح وProxy.`);
+          toast(`فشل الإرسال (${err.message})`);
         }
       }
 
-      // ===== التنقل والعرض =====
       const TITLES = {
         overview: "الرئيسية", orders: "إدارة الطلبات", products: "المنتجات والمخزون",
         customers: "العملاء (CRM)", coupons: "الكوبونات والعروض", shipping: "التوصيل والربط API",
@@ -1075,7 +1004,7 @@
         state.view = view;
         document.querySelectorAll(".view").forEach((v) => v.classList.add("hidden"));
         $(`view-${view}`).classList.remove("hidden");
-        document.querySelectorAll(".nav-btn, .bn-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+        document.querySelectorAll(".nav-btn[data-view], .bn-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
         $("viewTitle").textContent = TITLES[view] || view;
         $("sidebar").classList.remove("open");
         $("sbOverlay").classList.add("hidden");
@@ -1183,7 +1112,6 @@
         $("ordersEmpty").classList.toggle("hidden", list.length > 0);
         const carrierNames = state.carriers.map((c) => c.name);
 
-        // الحاسوب
         $("ordersTbody").innerHTML = list.map((o) => {
           const st = normStatus(o.status);
           const reason = getSuspiciousReason(o);
@@ -1192,7 +1120,7 @@
           const items = (o.items || []).map((i) => `<div>• ${esc(i.title)} <strong>×${i.qty}</strong></div>`).join("");
           return `<tr>
             <td><input type="checkbox" class="row-chk" data-chk="${esc(o.id)}" ${state.selected.has(o.id) ? "checked" : ""} /></td>
-            <td><strong dir="ltr">${esc(o.id)}</strong><div class="muted">${esc(o.createdAt || "")}</div>${o.tracking ? `<span class="badge b-green" dir="ltr">📦 ${esc(o.tracking)}</span>` : ""}${reason ? `<span class="badge b-red">⚠ ${esc(reason)}</span>` : ""}</td>
+            <td><strong dir="ltr">${esc(o.id)}</strong><div class="muted" dir="ltr" style="text-align:right">${esc(o.createdAt || "")}</div>${o.tracking ? `<span class="badge b-green" dir="ltr">📦 ${esc(o.tracking)}</span>` : ""}${reason ? `<span class="badge b-red">⚠ ${esc(reason)}</span>` : ""}</td>
             <td><strong>${esc(o.customer?.name)}</strong><br/><a dir="ltr" href="tel:${esc(o.customer?.phone)}" style="color:var(--info);font-weight:700;text-decoration:none">${esc(o.customer?.phone)}</a></td>
             <td><strong>${esc(o.customer?.wilayaCode)} - ${esc(o.customer?.wilayaName)}</strong><div class="muted">${esc(o.customer?.commune)} • ${o.deliveryType === "desk" ? "Stop Desk" : "منزل"}</div></td>
             <td>${items}</td>
@@ -1215,7 +1143,6 @@
           </tr>`;
         }).join("");
 
-        // بطاقات الهاتف
         $("ordersMobile").innerHTML = list.map((o) => {
           const st = normStatus(o.status);
           const reason = getSuspiciousReason(o);
@@ -1224,7 +1151,10 @@
           const items = (o.items || []).map((i) => `• ${esc(i.title)} ×${i.qty}`).join("<br/>");
           return `<div class="m-card">
             <div class="m-top">
-              <div><strong dir="ltr">${esc(o.id)}</strong> <span class="muted">${esc(o.createdAt || "")}</span></div>
+              <div style="min-width:0">
+                <strong dir="ltr" style="display:inline-block">${esc(o.id)}</strong>
+                <div class="muted" dir="ltr" style="text-align:right;white-space:nowrap">${esc(o.createdAt || "")}</div>
+              </div>
               <span class="badge ${badgeClass(st)}">${esc(st)}</span>
             </div>
             ${reason ? `<div><span class="badge b-red">⚠ ${esc(reason)}</span></div>` : ""}
@@ -1268,7 +1198,7 @@
             <td class="muted">${p.oldPrice > p.price ? `<del>${money(p.oldPrice)}</del>` : "—"}</td>
             <td><div style="display:inline-flex;align-items:center;gap:6px"><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="-1">−</button><strong>${p.stock}</strong><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button></div></td>
             <td>${b}</td>
-            <td><button class="btn btn-outline btn-sm" data-edit-p="${esc(p.id)}">تعديل</button> <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button></td>
+            <td><a class="btn btn-outline btn-sm" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a> <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button></td>
           </tr>`;
         }).join("");
 
@@ -1279,11 +1209,11 @@
               <img class="thumb" style="width:54px;height:54px" src="${esc(p.images?.[0] || "")}" alt="" />
               <div style="flex:1;min-width:0"><strong style="display:block">${esc(p.title?.ar)}</strong><span style="color:var(--primary-dark);font-weight:800">${money(p.price)}</span> ${b}</div>
             </div>
-            <div style="display:flex;gap:6px;align-items:center">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="-1">−</button>
               <span class="muted">المخزون: <strong>${p.stock}</strong></span>
               <button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button>
-              <button class="btn btn-outline btn-sm" style="margin-inline-start:auto" data-edit-p="${esc(p.id)}">تعديل</button>
+              <a class="btn btn-outline btn-sm" style="margin-inline-start:auto" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a>
               <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button>
             </div>
           </div>`;
@@ -1451,16 +1381,6 @@
       function handleProductClick(e) {
         const stk = e.target.closest("[data-stk]");
         if (stk) { const p = state.products.find((x) => x.id === stk.dataset.stk); if (p) { p.stock = Math.max(0, p.stock + Number(stk.dataset.d)); save(K.PRODS, state.products); renderProducts(); } return; }
-        const ed = e.target.closest("[data-edit-p]");
-        if (ed) {
-          const p = state.products.find((x) => x.id === ed.dataset.editP); if (!p) return;
-          $("pCat").innerHTML = (window.CATEGORIES || []).filter((c) => c.id !== "all").map((c) => `<option value="${c.id}">${esc(c.ar)}</option>`).join("");
-          $("prodModalTitle").textContent = "تعديل المنتج";
-          $("pId").value = p.id; $("pTitleAr").value = p.title?.ar || ""; $("pTitleFr").value = p.title?.fr || "";
-          $("pCat").value = p.category; $("pStock").value = p.stock; $("pPrice").value = p.price;
-          $("pOldPrice").value = p.oldPrice || 0; $("pImg").value = p.images?.[0] || ""; $("pDesc").value = p.description?.ar || "";
-          $("prodModal").classList.remove("hidden"); return;
-        }
         const del = e.target.closest("[data-del-p]");
         if (del && confirm("حذف المنتج؟")) { state.products = state.products.filter((x) => x.id !== del.dataset.delP); save(K.PRODS, state.products); renderCurrent(); }
       }
@@ -1476,7 +1396,6 @@
         orderCooldownSeconds: Number(state.settings.orderCooldownSeconds) || 20,
       }, null, 2)};`;
 
-      // ===== ربط الأحداث =====
       document.addEventListener("click", (e) => {
         const nav = e.target.closest("[data-view]");
         if (nav) { switchView(nav.dataset.view); return; }
@@ -1534,34 +1453,10 @@
         save(K.ORDERS, state.orders); $("manualForm").reset(); $("manualModal").classList.add("hidden"); renderCurrent(); toast("تمت إضافة الطلب");
       });
 
-      // المنتجات
-      $("addProdBtn").addEventListener("click", () => {
-        $("prodModalTitle").textContent = "إضافة منتج جديد"; $("prodForm").reset(); $("pId").value = "";
-        $("pCat").innerHTML = (window.CATEGORIES || []).filter((c) => c.id !== "all").map((c) => `<option value="${c.id}">${esc(c.ar)}</option>`).join("");
-        $("prodModal").classList.remove("hidden");
-      });
       $("productsTbody").addEventListener("click", handleProductClick);
       $("productsMobile").addEventListener("click", handleProductClick);
-      $("prodForm").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const id = $("pId").value || `p${Date.now()}`;
-        const ex = state.products.find((x) => x.id === id);
-        const obj = {
-          id, category: $("pCat").value,
-          title: { ar: $("pTitleAr").value.trim(), fr: $("pTitleFr").value.trim() || $("pTitleAr").value.trim() },
-          description: { ar: $("pDesc").value.trim(), fr: $("pDesc").value.trim() },
-          price: Number($("pPrice").value) || 0, oldPrice: Number($("pOldPrice").value) || 0,
-          rating: ex?.rating || 4.8, reviewsCount: ex?.reviewsCount || 0, stock: Number($("pStock").value) || 0,
-          bestseller: ex?.bestseller || false,
-          images: [$("pImg").value.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80"],
-          colors: ex?.colors || [], sizes: ex?.sizes || [], highlights: ex?.highlights || { ar: [], fr: [] }, bundles: ex?.bundles || [], reviews: ex?.reviews || [],
-        };
-        if (ex) Object.assign(ex, obj); else state.products.unshift(obj);
-        save(K.PRODS, state.products); $("prodModal").classList.add("hidden"); renderCurrent(); toast("تم حفظ المنتج");
-      });
       $("copyProductsJsBtn").addEventListener("click", () => copyText(`window.PRODUCTS = ${JSON.stringify(state.products, null, 2)};`, "نُسخ كود PRODUCTS!"));
 
-      // العملاء والكوبونات
       $("custSearch").addEventListener("input", renderCustomers);
       $("couponForm").addEventListener("submit", (e) => {
         e.preventDefault();
@@ -1574,12 +1469,10 @@
       $("couponsList").addEventListener("click", (e) => { const d = e.target.closest("[data-del-cp]"); if (d) { state.coupons.splice(Number(d.dataset.delCp), 1); save(K.COUPONS, state.coupons); renderCoupons(); } });
       $("copyCouponsJsBtn").addEventListener("click", () => copyText(`window.COUPONS = ${JSON.stringify(state.coupons, null, 2)};`, "نُسخ كود COUPONS!"));
 
-      // التوصيل وAPI
       $("saveShipGlobalBtn").addEventListener("click", () => {
         state.settings.originWilaya = $("originWilaya").value;
         state.settings.courierProxyUrl = $("courierProxyUrl").value.trim();
-        save(K.SETTINGS, state.settings);
-        toast("تم حفظ إعدادات الربط");
+        save(K.SETTINGS, state.settings); toast("تم حفظ إعدادات الربط");
       });
       $("toggleWorkerCodeBtn").addEventListener("click", () => $("workerCodeWrap").classList.toggle("hidden"));
       $("copyWorkerBtn").addEventListener("click", () => copyText($("workerCode").textContent, "تم نسخ كود Worker!"));
@@ -1592,24 +1485,15 @@
         c.token = $("cmToken").value.trim();
         const box = $("cmTestResult");
         box.classList.remove("hidden", "warn");
-        if (!state.settings.courierProxyUrl) {
-          box.classList.add("warn");
-          box.textContent = "أضف رابط Proxy (Cloudflare Worker) في الصفحة السابقة لاختبار الاتصال الحقيقي.";
-          return;
-        }
+        if (!state.settings.courierProxyUrl) { box.classList.add("warn"); box.textContent = "أضف رابط Proxy (Cloudflare Worker) أولاً لاختبار الاتصال."; return; }
         box.textContent = "⏳ جارٍ اختبار الاتصال...";
         try {
           const req = buildCarrierRequest(c, "test");
           const res = await apiCall(req.url, req.method, req.headers, req.body);
-          if (res.ok) {
-            box.textContent = `✅ الاتصال ناجح! (HTTP ${res.status}) — يمكنك الآن الحفظ والربط.`;
-          } else {
-            box.classList.add("warn");
-            box.textContent = `⚠️ رفض الخادم الطلب (HTTP ${res.status}). تحقق من صحة API ID و API Token.`;
-          }
+          if (res.ok) box.textContent = `✅ الاتصال ناجح! (HTTP ${res.status})`;
+          else { box.classList.add("warn"); box.textContent = `⚠️ رفض الخادم الطلب (HTTP ${res.status}). تحقق من المفاتيح.`; }
         } catch (err) {
-          box.classList.add("warn");
-          box.textContent = `❌ تعذر الاتصال: ${err.message}. تحقق من رابط Proxy أو العنوان.`;
+          box.classList.add("warn"); box.textContent = `❌ تعذر الاتصال: ${err.message}`;
         }
       });
 
@@ -1621,9 +1505,7 @@
         c.token = $("cmToken").value.trim();
         c.linked = Boolean(c.token);
         if ($("cmDefault").checked) state.carriers.forEach((x) => (x.isDefault = x.id === c.id));
-        save(K.CARRIERS, state.carriers);
-        $("carrierModal").classList.add("hidden");
-        renderShipping();
+        save(K.CARRIERS, state.carriers); $("carrierModal").classList.add("hidden"); renderShipping();
         toast(`✅ تم حفظ وربط ${c.name}`);
       });
 
@@ -1635,7 +1517,6 @@
       });
       $("copyWilayasJsBtn").addEventListener("click", () => copyText(`window.WILAYAS = ${JSON.stringify(state.wilayas, null, 2)};`, "نُسخ كود WILAYAS!"));
 
-      // التكاملات والإعدادات
       $("integForm").addEventListener("submit", (e) => {
         e.preventDefault();
         state.settings.metaPixelId = $("inMeta").value.trim();
