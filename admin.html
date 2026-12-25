@@ -775,6 +775,7 @@
         WILAYAS: "dzstore_admin_wilayas",
         CARRIERS: "dzstore_admin_carriers",
         SETTINGS: "dzstore_admin_settings",
+        ADMIN_KEY: "dzstore_admin_key",
       };
       const STATUSES = ["جديد", "مؤكد", "قيد التحضير", "تم الشحن", "تم التسليم", "مرتجع", "ملغى"];
       const DEFAULT_CARRIERS = [
@@ -792,9 +793,101 @@
       const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
       const esc = (s) => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
-      const normStatus = (s) => (!s || s.includes("جديد")) ? "جديد" : s;
+      const normStatus = (s) => (!s || s.includes("جديد") || s === "pending") ? "جديد" : s;
 
-      // إصلاح وتحديث بيانات شركات التوصيل القديمة تلقائياً (لمنع خطأ HTTP 405)
+      function getAdminKey() {
+        return localStorage.getItem(K.ADMIN_KEY) || "";
+      }
+
+      function setAdminKey(val) {
+        localStorage.setItem(K.ADMIN_KEY, String(val || "").trim());
+      }
+
+      async function d1Request(path, options = {}, retryOn401 = true) {
+        const headers = {
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+        };
+        const adminKey = getAdminKey();
+        if (adminKey) headers["x-admin-key"] = adminKey;
+
+        const res = await fetch(path, { ...options, headers });
+        if (res.status === 401 && retryOn401) {
+          const entered = prompt("أدخل مفتاح الإدارة (ADMIN_KEY):");
+          if (entered) {
+            setAdminKey(entered);
+            return d1Request(path, options, false);
+          }
+          throw new Error("Unauthorized");
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      function parseJsonSafe(raw, fallback) {
+        if (Array.isArray(raw) || (raw && typeof raw === "object")) return raw;
+        if (typeof raw === "string" && raw.trim()) {
+          try { return JSON.parse(raw); } catch { return fallback; }
+        }
+        return fallback;
+      }
+
+      function normalizeD1Product(row) {
+        const existing = (window.PRODUCTS || []).find((x) => x.id === row.id) || {};
+        const imgs = parseJsonSafe(row.images_json, existing.images || []);
+        const titleText = row.title || existing.title?.ar || row.id;
+        const descText = row.description || existing.description?.ar || "";
+        return {
+          id: String(row.id),
+          category: row.category || existing.category || "bags",
+          title: { ar: titleText, fr: existing.title?.fr || titleText },
+          description: { ar: descText, fr: existing.description?.fr || descText },
+          price: Number(row.price ?? existing.price ?? 0),
+          oldPrice: Number(row.old_price ?? existing.oldPrice ?? 0),
+          stock: Number(row.stock ?? existing.stock ?? 0),
+          is_active: Number(row.is_active ?? 1),
+          images: Array.isArray(imgs) ? imgs : [],
+          rating: existing.rating || 4.9,
+          reviewsCount: existing.reviewsCount || 0,
+          bestseller: Boolean(existing.bestseller),
+          colors: existing.colors || [],
+          sizes: existing.sizes || [],
+          bundles: existing.bundles || [],
+          highlights: existing.highlights || { ar: [], fr: [] },
+          reviews: existing.reviews || [],
+        };
+      }
+
+      function normalizeD1Order(row) {
+        const items = parseJsonSafe(row.items_json, []);
+        const parts = String(row.wilaya || "").split(" - ");
+        const wilayaCode = parts.length > 1 ? parts[0].trim() : "";
+        const wilayaName = parts.length > 1 ? parts.slice(1).join(" - ").trim() : String(row.wilaya || "");
+        return {
+          id: String(row.id),
+          createdAt: row.created_at || new Date().toLocaleString("fr-DZ"),
+          status: normStatus(row.status),
+          carrier: row.carrier || "",
+          tracking: row.tracking || "",
+          customer: {
+            name: row.customer_name || "",
+            phone: row.phone || "",
+            wilayaCode,
+            wilayaName,
+            commune: row.commune || "",
+          },
+          deliveryType: row.delivery_type || "home",
+          coupon: row.coupon || "",
+          items: Array.isArray(items) ? items : [],
+          subtotal: Number(row.subtotal ?? row.total ?? 0),
+          discount: Number(row.discount ?? 0),
+          shipping: Number(row.shipping ?? 0),
+          total: Number(row.total ?? 0),
+          hidden: false,
+        };
+      }
+
       function loadCarriers() {
         const saved = read(K.CARRIERS, []);
         if (!Array.isArray(saved) || !saved.length) return structuredClone(DEFAULT_CARRIERS);
@@ -850,6 +943,66 @@
       }
       function copyText(txt, msg = "تم النسخ!") {
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
+      }
+
+      async function syncFromD1() {
+        try {
+          const prodRes = await d1Request("/api/products?all=1", { method: "GET" }, false);
+          if (Array.isArray(prodRes.products)) {
+            state.products = prodRes.products.map(normalizeD1Product);
+            save(K.PRODS, state.products);
+          }
+        } catch {
+          // الإبقاء على النسخة المحلية إذا لم يتم إدخال المفتاح بعد
+        }
+
+        try {
+          const ordRes = await d1Request("/api/orders", { method: "GET" }, false);
+          if (Array.isArray(ordRes.orders)) {
+            state.orders = ordRes.orders.map(normalizeD1Order);
+            save(K.ORDERS, state.orders);
+          }
+        } catch {
+          // الإبقاء على النسخة المحلية إذا لم يتم إدخال المفتاح بعد
+        }
+
+        renderCurrent();
+      }
+
+      async function syncProductToD1(p) {
+        const payload = {
+          id: p.id,
+          title: p.title?.ar || p.title?.fr || p.id,
+          category: p.category || "bags",
+          price: Number(p.price || 0),
+          old_price: Number(p.oldPrice || 0),
+          stock: Number(p.stock || 0),
+          description: p.description?.ar || p.description?.fr || "",
+          images: Array.isArray(p.images) ? p.images : [],
+          is_active: Number(p.is_active ?? 1),
+        };
+        await d1Request(`/api/products/${encodeURIComponent(p.id)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+      }
+
+      async function deleteProductFromD1(id) {
+        await d1Request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+      }
+
+      async function createOrderInD1(order) {
+        await d1Request("/api/orders", {
+          method: "POST",
+          body: JSON.stringify(order),
+        }, false);
+      }
+
+      async function updateOrderStatusInD1(id, status) {
+        await d1Request(`/api/orders/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
       }
 
       function getSuspiciousReason(o) {
@@ -987,7 +1140,9 @@
           const d = res.data || {};
           const tracking = d[o.id]?.tracking || d.tracking || d.Tracking || d.data?.tracking || d.colis?.[0]?.tracking || d.id || "";
           o.carrier = c.name; o.tracking = tracking || "SENT"; o.status = "قيد التحضير";
-          save(K.ORDERS, state.orders); renderCurrent();
+          save(K.ORDERS, state.orders);
+          updateOrderStatusInD1(o.id, o.status).catch(() => {});
+          renderCurrent();
           toast(tracking ? `تم الإرسال! تتبع: ${tracking}` : `تم إرسال الطلب إلى ${c.name}`);
         } catch (err) {
           toast(`فشل الإرسال (${err.message})`);
@@ -1348,7 +1503,14 @@
         const send = e.target.closest("[data-send]");
         if (send) { sendOrderToCarrier(send.dataset.send); return; }
         const del = e.target.closest("[data-del-ord]");
-        if (del && confirm("حذف هذا الطلب نهائياً؟")) { state.orders = state.orders.filter((x) => x.id !== del.dataset.delOrd); save(K.ORDERS, state.orders); renderCurrent(); return; }
+        if (del && confirm("حذف هذا الطلب نهائياً؟")) {
+          const orderId = del.dataset.delOrd;
+          state.orders = state.orders.filter((x) => x.id !== orderId);
+          save(K.ORDERS, state.orders);
+          d1Request(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }).catch(() => {});
+          renderCurrent();
+          return;
+        }
         const hide = e.target.closest("[data-hide]");
         if (hide) { const o = state.orders.find((x) => x.id === hide.dataset.hide); if (o) { o.hidden = true; save(K.ORDERS, state.orders); renderCurrent(); toast("نُقل إلى الطلبات المشبوهة"); } return; }
         const res = e.target.closest("[data-restore]");
@@ -1373,16 +1535,41 @@
         const chk = e.target.closest("[data-chk]");
         if (chk) { chk.checked ? state.selected.add(chk.dataset.chk) : state.selected.delete(chk.dataset.chk); $("bulkBar").classList.toggle("hidden", state.selected.size === 0); $("bulkCount").textContent = `${state.selected.size} محدد`; return; }
         const st = e.target.closest("[data-st]");
-        if (st) { const o = state.orders.find((x) => x.id === st.dataset.st); if (o) { o.status = st.value; save(K.ORDERS, state.orders); applyBranding(); toast("تم تحديث الحالة"); } return; }
+        if (st) {
+          const o = state.orders.find((x) => x.id === st.dataset.st);
+          if (o) {
+            o.status = st.value;
+            save(K.ORDERS, state.orders);
+            updateOrderStatusInD1(o.id, o.status).catch(() => {});
+            applyBranding();
+            toast("تم تحديث الحالة");
+          }
+          return;
+        }
         const car = e.target.closest("[data-car]");
         if (car) { const o = state.orders.find((x) => x.id === car.dataset.car); if (o) { o.carrier = car.value; save(K.ORDERS, state.orders); toast("تم تعيين شركة التوصيل"); } }
       }
 
       function handleProductClick(e) {
         const stk = e.target.closest("[data-stk]");
-        if (stk) { const p = state.products.find((x) => x.id === stk.dataset.stk); if (p) { p.stock = Math.max(0, p.stock + Number(stk.dataset.d)); save(K.PRODS, state.products); renderProducts(); } return; }
+        if (stk) {
+          const p = state.products.find((x) => x.id === stk.dataset.stk);
+          if (p) {
+            p.stock = Math.max(0, p.stock + Number(stk.dataset.d));
+            save(K.PRODS, state.products);
+            syncProductToD1(p).catch(() => {});
+            renderProducts();
+          }
+          return;
+        }
         const del = e.target.closest("[data-del-p]");
-        if (del && confirm("حذف المنتج؟")) { state.products = state.products.filter((x) => x.id !== del.dataset.delP); save(K.PRODS, state.products); renderCurrent(); }
+        if (del && confirm("حذف المنتج؟")) {
+          const id = del.dataset.delP;
+          state.products = state.products.filter((x) => x.id !== id);
+          save(K.PRODS, state.products);
+          deleteProductFromD1(id).catch(() => {});
+          renderCurrent();
+        }
       }
 
       const buildStoreCfgJs = () => `window.STORE_CONFIG = ${JSON.stringify({
@@ -1430,12 +1617,28 @@
         const targets = state.orders.filter((o) => state.selected.has(o.id));
         if (b.dataset.bulk === "csv") exportCsv(targets);
         else if (b.dataset.bulk === "send") { for (const o of targets) await sendOrderToCarrier(o.id); }
-        else if (b.dataset.bulk === "delete" && confirm("حذف الطلبات المحددة؟")) { state.orders = state.orders.filter((o) => !state.selected.has(o.id)); state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); }
-        else { targets.forEach((o) => (o.status = b.dataset.bulk)); state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); toast("تم تحديث المحدد"); }
+        else if (b.dataset.bulk === "delete" && confirm("حذف الطلبات المحددة؟")) {
+          const ids = new Set(targets.map((o) => o.id));
+          state.orders = state.orders.filter((o) => !ids.has(o.id));
+          state.selected.clear();
+          save(K.ORDERS, state.orders);
+          for (const id of ids) d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+          renderCurrent();
+        }
+        else {
+          targets.forEach((o) => {
+            o.status = b.dataset.bulk;
+            updateOrderStatusInD1(o.id, o.status).catch(() => {});
+          });
+          state.selected.clear();
+          save(K.ORDERS, state.orders);
+          renderCurrent();
+          toast("تم تحديث المحدد");
+        }
       });
       $("clearOrdersBtn").addEventListener("click", () => { if (state.orders.length && confirm("مسح جميع الطلبات؟")) { state.orders = []; state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); } });
 
-      $("manualForm").addEventListener("submit", (e) => {
+      $("manualForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const w = state.wilayas.find((x) => x.code === $("mWilaya").value);
         const p = state.products.find((x) => x.id === $("mProduct").value);
@@ -1443,14 +1646,17 @@
         const deliv = $("mDelivery").value;
         const shipping = w ? (deliv === "desk" ? w.desk : w.home) : 0;
         const subtotal = (p?.price || 0) * qty;
-        state.orders.unshift({
+        const order = {
           id: `DZ-${Date.now().toString().slice(-6)}M`, createdAt: new Date().toLocaleString("fr-DZ"),
           status: "جديد", carrier: $("mCarrier").value, tracking: "",
           customer: { name: $("mName").value.trim(), phone: $("mPhone").value.replace(/\D/g, ""), wilayaCode: w?.code || "", wilayaName: w?.ar || "", commune: $("mCommune").value.trim() },
           deliveryType: deliv, coupon: "", items: [{ id: p?.id || "", title: p?.title?.ar || "", qty, price: subtotal }],
           subtotal, discount: 0, shipping, total: subtotal + shipping,
-        });
-        save(K.ORDERS, state.orders); $("manualForm").reset(); $("manualModal").classList.add("hidden"); renderCurrent(); toast("تمت إضافة الطلب");
+        };
+        state.orders.unshift(order);
+        save(K.ORDERS, state.orders);
+        createOrderInD1(order).catch(() => {});
+        $("manualForm").reset(); $("manualModal").classList.add("hidden"); renderCurrent(); toast("تمت إضافة الطلب");
       });
 
       $("productsTbody").addEventListener("click", handleProductClick);
@@ -1574,6 +1780,7 @@
       });
 
       renderCurrent();
+      syncFromD1();
     })();
   </script>
 </body>
