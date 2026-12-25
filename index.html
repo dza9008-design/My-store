@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="متجر إلكتروني جزائري - الدفع عند الاستلام والتوصيل لجميع ولايات الجزائر (58 ولاية)" />
+  <title id="pageTitle">DZ Store — متجر إلكتروني جزائري</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- شريط الإعلان العلوي -->
+  <div class="announcement-bar" id="announcementBar">
+    <div class="container announcement-inner">
+      <p id="announcementText">🚚 توصيل سريع لـ 58 ولاية • الدفع عند الاستلام مع إمكانية فحص المنتج قبل الدفع</p>
+    </div>
+  </div>
+
+  <!-- الهيدر الرئيسي -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="الرئيسية">
+        <span class="brand-logo" id="brandLogo">DZ</span>
+        <span class="brand-text">
+          <strong id="brandName">DZ Store</strong>
+          <small id="brandTagline" data-i18n="tagline">تسوق بثقة • الدفع عند الاستلام</small>
+        </span>
+      </a>
+
+      <div class="search-wrap" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.5-3.5"></path>
+        </svg>
+        <input type="search" id="searchInput" placeholder="ابحث عن منتج..." data-i18n-placeholder="searchPlaceholder" autocomplete="off" />
+        <button type="button" class="search-clear hidden" id="searchClear" aria-label="مسح البحث">×</button>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn lang-btn" id="langToggle" aria-label="تبديل اللغة">FR</button>
+
+        <button type="button" class="icon-btn" id="ordersBtn" aria-label="طلباتي">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <path d="M9 12h6M9 16h4"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn cart-btn" id="cartBtn" aria-label="سلة التسوق">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="9" cy="20" r="1.5"></circle>
+            <circle cx="18" cy="20" r="1.5"></circle>
+            <path d="M3 4h2l2.4 11a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6"></path>
+          </svg>
+          <span class="badge-count" id="cartCount">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- البانر الرئيسي (Hero) -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span class="hero-pill" id="heroPill" data-i18n="heroPill">✨ عروض جديدة • توصيل لـ 58 ولاية</span>
+          <h1 id="heroTitle" data-i18n="heroTitle">منتجات أصلية بجودة عالية تصلك حتى باب منزلك</h1>
+          <p id="heroSubtitle" data-i18n="heroSubtitle">اطلب الآن في أقل من دقيقة بدون بطاقة بنكية، ادفع عند الاستلام بعد معاينة الطلب مع خدمة عملاء سريعة.</p>
+          <div class="hero-cta">
+            <a href="#catalog" class="btn btn-primary" data-i18n="shopNow">تصفح المنتجات</a>
+            <a href="#offersSection" class="btn btn-outline" data-i18n="viewOffers">العروض والباقات</a>
+          </div>
+          <div class="hero-stats">
+            <div><strong dir="ltr">+12,000</strong><span data-i18n="statClients">عميل راضٍ</span></div>
+            <div><strong dir="ltr">58</strong><span data-i18n="statWilayas">ولاية مغطاة</span></div>
+            <div><strong dir="ltr">24-48h</strong><span data-i18n="statDelivery">توصيل سريع</span></div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-card">
+            <img id="heroImage" src="https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=80" alt="منتج مميز" loading="eager" />
+            <div class="hero-float hero-float-top">
+              <span class="dot-live"></span>
+              <span data-i18n="floatVerified">منتجات مضمونة 100%</span>
+            </div>
+            <div class="hero-float hero-float-bottom">
+              <strong data-i18n="floatCod">الدفع عند الاستلام</strong>
+              <small data-i18n="floatCheck">عاين طلبك قبل الدفع</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- شريط المميزات والثقة -->
+    <section class="trust-bar">
+      <div class="container trust-grid">
+        <div class="trust-item">
+          <span class="trust-icon">🚚</span>
+          <div>
+            <strong data-i18n="trust1Title">توصيل لـ 58 ولاية</strong>
+            <small data-i18n="trust1Desc">للمنزل أو مكتب التوصيل</small>
+          </div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon">💵</span>
+          <div>
+            <strong data-i18n="trust2Title">الدفع عند الاستلام</strong>
+            <small data-i18n="trust2Desc">بدون أي دفع مسبق</small>
+          </div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon">🔄</span>
+          <div>
+            <strong data-i18n="trust3Title">ضمان واستبدال</strong>
+            <small data-i18n="trust3Desc">خلال 7 أيام من الاستلام</small>
+          </div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon">💬</span>
+          <div>
+            <strong data-i18n="trust4Title">تأكيد ودعم سريع</strong>
+            <small data-i18n="trust4Desc">عبر الهاتف وواتساب</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- شريط التصنيفات -->
+    <section class="categories-section">
+      <div class="container">
+        <div class="categories-list" id="categoriesList" role="tablist" aria-label="التصنيفات"></div>
+      </div>
+    </section>
+
+    <!-- كتالوج المنتجات -->
+    <section class="catalog-section" id="catalog">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 id="catalogTitle" data-i18n="catalogTitle">أحدث المنتجات</h2>
+            <p class="muted" id="productsCount"></p>
+          </div>
+          <div class="catalog-controls">
+            <div class="quick-filters" id="quickFilters">
+              <button type="button" class="chip active" data-filter="all" data-i18n="filterAll">الكل</button>
+              <button type="button" class="chip" data-filter="offer" data-i18n="filterOffers">تخفيضات</button>
+              <button type="button" class="chip" data-filter="bestseller" data-i18n="filterBest">الأكثر مبيعاً</button>
+            </div>
+            <select id="sortSelect" aria-label="ترتيب المنتجات">
+              <option value="featured" data-i18n="sortFeatured">المميزة</option>
+              <option value="price-asc" data-i18n="sortPriceAsc">الأقل سعراً</option>
+              <option value="price-desc" data-i18n="sortPriceDesc">الأعلى سعراً</option>
+              <option value="discount" data-i18n="sortDiscount">أكبر تخفيض</option>
+              <option value="rating" data-i18n="sortRating">الأعلى تقييماً</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="products-grid" id="productsGrid"></div>
+
+        <div class="empty-state hidden" id="emptyState">
+          <p data-i18n="noResults">لا توجد منتجات مطابقة لبحثك.</p>
+          <button type="button" class="btn btn-outline" id="resetFiltersBtn" data-i18n="resetFilters">عرض جميع المنتجات</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- قسم العروض والباقات -->
+    <section class="offers-section" id="offersSection">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="offersTitle">🔥 عروض حصرية وباقات التوفير</h2>
+            <p class="muted" data-i18n="offersSubtitle">اطلب أكثر ووفّر مع خصومات فورية على الكميات</p>
+          </div>
+        </div>
+        <div class="offers-grid" id="offersGrid"></div>
+      </div>
+    </section>
+
+    <!-- آراء العملاء -->
+    <section class="reviews-section" id="reviewsSection">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="reviewsTitle">آراء عملائنا</h2>
+            <p class="muted" data-i18n="reviewsSubtitle">تقييمات حقيقية من زبائننا في مختلف الولايات</p>
+          </div>
+        </div>
+        <div class="reviews-grid" id="reviewsGrid"></div>
+      </div>
+    </section>
+
+    <!-- الأسئلة الشائعة -->
+    <section class="faq-section" id="faqSection">
+      <div class="container">
+        <div class="section-head center">
+          <div>
+            <h2 data-i18n="faqTitle">الأسئلة الشائعة</h2>
+          </div>
+        </div>
+        <div class="faq-list" id="faqList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- الفوتر -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div class="brand footer-brand">
+          <span class="brand-logo" id="footerBrandLogo">DZ</span>
+          <span class="brand-text">
+            <strong id="footerBrandName">DZ Store</strong>
+            <small data-i18n="tagline">تسوق بثقة • الدفع عند الاستلام</small>
+          </span>
+        </div>
+        <p class="footer-desc" id="footerDesc" data-i18n="footerDesc">
+          متجر إلكتروني جزائري يوفر منتجات مختارة بعناية مع خدمة توصيل سريعة لجميع الولايات ودفع آمن عند الاستلام.
+        </p>
+      </div>
+      <div>
+        <h3 data-i18n="footerLinks">روابط سريعة</h3>
+        <ul class="footer-links">
+          <li><a href="#catalog" data-i18n="shopNow">تصفح المنتجات</a></li>
+          <li><a href="#offersSection" data-i18n="viewOffers">العروض والباقات</a></li>
+          <li><a href="#reviewsSection" data-i18n="reviewsTitle">آراء العملاء</a></li>
+          <li><a href="#faqSection" data-i18n="faqTitle">الأسئلة الشائعة</a></li>
+          <li><a href="admin.html" data-i18n="adminLink">لوحة التحكم</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3 data-i18n="footerContact">تواصل معنا</h3>
+        <ul class="footer-links">
+          <li><a id="footerPhoneLink" href="tel:+213555000000" dir="ltr">+213 555 000 000</a></li>
+          <li><a id="footerWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" data-i18n="whatsappSupport">خدمة واتساب</a></li>
+          <li><span id="footerEmail" dir="ltr">contact@dzstore.dz</span></li>
+          <li><span data-i18n="footerHours">يومياً: 09:00 - 21:00</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p id="footerCopy">© 2026 DZ Store. جميع الحقوق محفوظة.</p>
+      <p class="muted" data-i18n="footerPayment">الدفع عند الاستلام • Yalidine / ZR Express / Maystro</p>
+    </div>
+  </footer>
+
+  <!-- نافذة تفاصيل المنتج + نموذج الطلب المباشر (COD) -->
+  <div class="modal-backdrop hidden" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal modal-product">
+      <button type="button" class="modal-close" id="closeProductModal" aria-label="إغلاق">×</button>
+
+      <div class="product-modal-grid">
+        <!-- معرض الصور -->
+        <div class="product-gallery">
+          <div class="gallery-main">
+            <img id="modalMainImage" src="" alt="" />
+            <span class="discount-badge hidden" id="modalDiscountBadge"></span>
+          </div>
+          <div class="gallery-thumbs" id="modalThumbs"></div>
+          <div class="product-highlights" id="modalHighlights"></div>
+        </div>
+
+        <!-- التفاصيل ونموذج الطلب السريع -->
+        <div class="product-details">
+          <div class="meta-row">
+            <span class="category-tag" id="modalCategory"></span>
+            <span class="stock-badge" id="modalStockBadge"></span>
+          </div>
+
+          <h2 id="modalTitle"></h2>
+
+          <div class="rating-row" id="modalRating"></div>
+
+          <div class="price-row">
+            <strong class="price-now" id="modalPrice"></strong>
+            <del class="price-old hidden" id="modalOldPrice"></del>
+          </div>
+
+          <p class="product-description" id="modalDescription"></p>
+
+          <!-- المتغيرات: الألوان والمقاسات -->
+          <div class="variant-group hidden" id="modalColorsGroup">
+            <label data-i18n="chooseColor">اختر اللون:</label>
+            <div class="color-options" id="modalColors"></div>
+          </div>
+
+          <div class="variant-group hidden" id="modalSizesGroup">
+            <label data-i18n="chooseSize">اختر المقاس:</label>
+            <div class="size-options" id="modalSizes"></div>
+          </div>
+
+          <!-- الباقات وعروض الكميات -->
+          <div class="variant-group hidden" id="modalBundlesGroup">
+            <label data-i18n="chooseBundle">اختر العرض (وفّر أكثر):</label>
+            <div class="bundles-list" id="modalBundles"></div>
+          </div>
+
+          <!-- نموذج الطلب المباشر للدفع عند الاستلام -->
+          <form class="cod-form" id="codOrderForm" novalidate>
+            <div class="cod-form-head">
+              <strong data-i18n="quickOrderTitle">⚡ للطلب السريع، املأ الاستمارة أدناه</strong>
+              <small data-i18n="quickOrderSub">الدفع عند الاستلام بعد فحص المنتج</small>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="orderName" data-i18n="fullName">الاسم الكامل *</label>
+                <input type="text" id="orderName" required placeholder="مثال: محمد أمين" data-i18n-placeholder="fullNamePh" />
+              </div>
+
+              <div class="form-field">
+                <label for="orderPhone" data-i18n="phone">رقم الهاتف *</label>
+                <input type="tel" id="orderPhone" required dir="ltr" inputmode="tel" maxlength="10" placeholder="05 / 06 / 07 XX XX XX XX" />
+              </div>
+
+              <div class="form-field">
+                <label for="orderWilaya" data-i18n="wilaya">الولاية *</label>
+                <select id="orderWilaya" required></select>
+              </div>
+
+              <div class="form-field">
+                <label for="orderCommune" data-i18n="commune">البلدية / العنوان *</label>
+                <input type="text" id="orderCommune" required placeholder="البلدية أو الحي" data-i18n-placeholder="communePh" />
+              </div>
+            </div>
+
+            <div class="delivery-type-group">
+              <label class="radio-card">
+                <input type="radio" name="deliveryType" value="home" checked />
+                <span>
+                  <strong data-i18n="deliveryHome">توصيل للمنزل</strong>
+                  <small id="homePriceLabel">—</small>
+                </span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="deliveryType" value="desk" />
+                <span>
+                  <strong data-i18n="deliveryDesk">توصيل للمكتب (Stop Desk)</strong>
+                  <small id="deskPriceLabel">—</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="coupon-row">
+              <input type="text" id="modalCouponInput" placeholder="كود الخصم (اختياري)" data-i18n-placeholder="couponPh" />
+              <button type="button" class="btn btn-outline btn-sm" id="applyModalCoupon" data-i18n="apply">تطبيق</button>
+            </div>
+            <p class="coupon-msg hidden" id="modalCouponMsg"></p>
+
+            <div class="qty-summary-row">
+              <div class="qty-control">
+                <button type="button" id="qtyMinus" aria-label="إنقاص">−</button>
+                <input type="number" id="orderQty" value="1" min="1" max="20" readonly aria-label="الكمية" />
+                <button type="button" id="qtyPlus" aria-label="زيادة">+</button>
+              </div>
+              <span class="muted" id="orderNote" data-i18n="antiFakeNote">🛡️ يرجى إدخال رقم صحيح لتأكيد الطلب</span>
+            </div>
+
+            <div class="order-summary">
+              <div class="summary-line"><span data-i18n="subtotal">سعر المنتج</span><span id="summarySubtotal">0 دج</span></div>
+              <div class="summary-line discount hidden" id="summaryDiscountRow"><span data-i18n="discount">الخصم</span><span id="summaryDiscount">0 دج</span></div>
+              <div class="summary-line"><span data-i18n="shipping">سعر التوصيل</span><span id="summaryShipping">اختر الولاية</span></div>
+              <div class="summary-line total"><strong data-i18n="total">المبلغ الإجمالي</strong><strong id="summaryTotal">0 دج</strong></div>
+            </div>
+
+            <p class="form-error hidden" id="codFormError"></p>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-block btn-lg" id="submitCodBtn" data-i18n="confirmOrderNow">
+                تأكيد الطلب الآن — الدفع عند الاستلام
+              </button>
+              <button type="button" class="btn btn-outline btn-block" id="modalAddToCartBtn" data-i18n="addToCart">
+                أضف إلى السلة
+              </button>
+            </div>
+          </form>
+
+          <!-- تقييمات المنتج -->
+          <div class="modal-reviews" id="modalReviews"></div>
+        </div>
+      </div>
+
+      <!-- شريط الشراء الثابت للهاتف -->
+      <div class="sticky-buy-bar" id="modalStickyBar">
+        <div>
+          <small data-i18n="total">الإجمالي</small>
+          <strong id="stickyPrice">0 دج</strong>
+        </div>
+        <button type="button" class="btn btn-primary" id="stickyOrderBtn" data-i18n="orderNow">اطلب الآن</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- السلة الجانبية (Cart Drawer) -->
+  <div class="drawer-backdrop hidden" id="cartBackdrop"></div>
+  <aside class="cart-drawer hidden" id="cartDrawer" aria-label="سلة التسوق">
+    <div class="drawer-head">
+      <h2 data-i18n="cartTitle">سلة التسوق</h2>
+      <button type="button" class="modal-close static" id="closeCartBtn" aria-label="إغلاق">×</button>
+    </div>
+
+    <div class="drawer-body" id="cartItems"></div>
+
+    <div class="drawer-foot">
+      <div class="coupon-row">
+        <input type="text" id="cartCouponInput" placeholder="كود الخصم (اختياري)" data-i18n-placeholder="couponPh" />
+        <button type="button" class="btn btn-outline btn-sm" id="applyCartCoupon" data-i18n="apply">تطبيق</button>
+      </div>
+      <p class="coupon-msg hidden" id="cartCouponMsg"></p>
+
+      <div class="order-summary compact">
+        <div class="summary-line"><span data-i18n="subtotal">المجموع الفرعي</span><span id="cartSubtotal">0 دج</span></div>
+        <div class="summary-line discount hidden" id="cartDiscountRow"><span data-i18n="discount">الخصم</span><span id="cartDiscount">0 دج</span></div>
+        <div class="summary-line total"><strong data-i18n="totalBeforeShip">الإجمالي قبل التوصيل</strong><strong id="cartTotal">0 دج</strong></div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" id="cartCheckoutBtn" data-i18n="completeOrder">إتمام الطلب</button>
+    </div>
+  </aside>
+
+  <!-- نافذة إتمام طلب السلة -->
+  <div class="modal-backdrop hidden" id="cartCheckoutModal" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <button type="button" class="modal-close" id="closeCartCheckout" aria-label="إغلاق">×</button>
+      <h2 data-i18n="completeOrderTitle">إتمام طلب السلة</h2>
+      <form class="cod-form" id="cartCodForm" novalidate>
+        <div class="form-field">
+          <label for="cartName" data-i18n="fullName">الاسم الكامل *</label>
+          <input type="text" id="cartName" required placeholder="مثال: محمد أمين" data-i18n-placeholder="fullNamePh" />
+        </div>
+        <div class="form-field">
+          <label for="cartPhone" data-i18n="phone">رقم الهاتف *</label>
+          <input type="tel" id="cartPhone" required dir="ltr" inputmode="tel" maxlength="10" placeholder="05 / 06 / 07 XX XX XX XX" />
+        </div>
+        <div class="form-field">
+          <label for="cartWilaya" data-i18n="wilaya">الولاية *</label>
+          <select id="cartWilaya" required></select>
+        </div>
+        <div class="form-field">
+          <label for="cartCommune" data-i18n="commune">البلدية / العنوان *</label>
+          <input type="text" id="cartCommune" required placeholder="البلدية أو الحي" data-i18n-placeholder="communePh" />
+        </div>
+        <div class="delivery-type-group">
+          <label class="radio-card">
+            <input type="radio" name="cartDelivery" value="home" checked />
+            <span>
+              <strong data-i18n="deliveryHome">للمنزل</strong>
+              <small id="cartHomePrice">—</small>
+            </span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="cartDelivery" value="desk" />
+            <span>
+              <strong data-i18n="deliveryDesk">للمكتب</strong>
+              <small id="cartDeskPrice">—</small>
+            </span>
+          </label>
+        </div>
+        <div class="order-summary" id="cartOrderSummary"></div>
+        <p class="form-error hidden" id="cartFormError"></p>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="submitCartOrderBtn" data-i18n="confirmOrderNow">تأكيد الطلب الآن</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة نجاح الطلب -->
+  <div class="modal-backdrop hidden" id="successModal" role="dialog" aria-modal="true">
+    <div class="modal modal-sm center-modal">
+      <div class="success-icon">✓</div>
+      <h2 data-i18n="orderSuccessTitle">تم تسجيل طلبك بنجاح!</h2>
+      <p class="muted" data-i18n="orderSuccessSub">سيتصل بك فريقنا قريباً لتأكيد الطلب قبل الشحن.</p>
+      <div class="order-id-pill"><span data-i18n="orderNumber">رقم الطلب:</span> <strong id="successOrderId" dir="ltr"></strong></div>
+      <div class="order-summary" id="successSummary"></div>
+      <div class="form-actions">
+        <a id="successWhatsappBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-block" data-i18n="confirmViaWhatsapp">تأكيد أسرع عبر واتساب</a>
+        <button type="button" class="btn btn-outline btn-block" id="closeSuccessModal" data-i18n="continueShopping">متابعة التسوق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة طلباتي السابقة -->
+  <div class="modal-backdrop hidden" id="ordersModal" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <button type="button" class="modal-close" id="closeOrdersModal" aria-label="إغلاق">×</button>
+      <h2 data-i18n="myOrdersTitle">طلباتي السابقة</h2>
+      <div id="ordersList" class="orders-list"></div>
+    </div>
+  </div>
+
+  <!-- زر واتساب العائم -->
+  <a id="floatingWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="floating-wa" aria-label="تواصل عبر واتساب">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1-.5-.1-1-.3-1.8-.7-3.1-1.3-5.1-4.5-5.3-4.7-.1-.2-1.2-1.6-1.2-3.1s.8-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.4-.1.7.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.3.7-.2l1.9.9c.3.1.5.2.5.4.1.2.1.9-.1 1.4Z"></path>
+    </svg>
+  </a>
+
+  <!-- إشعار منبثق -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
