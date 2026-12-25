@@ -1,6 +1,8 @@
 const enc = new TextEncoder();
 const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
 
+let shippingCache = { ts: 0, data: null };
+
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -152,6 +154,21 @@ async function ecotrackFetch(env, endpoint, options = {}) {
   return data;
 }
 
+async function getShippingCatalog(env, force = false) {
+  const now = Date.now();
+  if (!force && shippingCache.data && now - shippingCache.ts < 3600 * 1000) {
+    return shippingCache.data;
+  }
+  const [fees, wilayas, communes] = await Promise.all([
+    ecotrackFetch(env, "/get/fees").catch((e) => ({ error: e.message })),
+    ecotrackFetch(env, "/get/wilayas").catch((e) => ({ error: e.message })),
+    ecotrackFetch(env, "/get/communes").catch((e) => ({ error: e.message })),
+  ]);
+  const data = { fees, wilayas, communes, updatedAt: new Date().toISOString() };
+  shippingCache = { ts: now, data };
+  return data;
+}
+
 export default {
   async fetch(request, env) {
     try {
@@ -161,6 +178,15 @@ export default {
       if (path === "/api/health") {
         const res = await env.DB.prepare("SELECT 1 AS ok").first();
         return jsonRes(res || { ok: 1 });
+      }
+
+      // بيانات التوصيل العامة المتزامنة لصفحة الطلب (ولايات + بلديات + أسعار)
+      if (path === "/api/shipping/public" && request.method === "GET") {
+        const force = url.searchParams.get("refresh") === "1";
+        const catalog = await getShippingCatalog(env, force);
+        return jsonRes({ ok: true, ...catalog }, 200, {
+          "Cache-Control": "public, max-age=300",
+        });
       }
 
       // تسجيل دخول المدير (الإيميل + ADMIN_KEY + deviceId)
@@ -307,6 +333,20 @@ export default {
           const id = String(body.id || `DZ-${Date.now().toString().slice(-6)}`).trim();
           const customer = body.customer || {};
           const items = Array.isArray(body.items) ? body.items : [];
+          const wilayaLabel = String(
+            body.wilaya || `${customer.wilayaCode || ""} - ${customer.wilayaName || ""}`
+          ).trim();
+          const deliveryType = body.deliveryType === "stopdesk" || body.deliveryType === "desk" ? "stopdesk" : "home";
+          const subtotal = Number(body.subtotal ?? body.total ?? 0);
+          const discount = Number(body.discount ?? 0);
+          const shipping = Number(body.shipping ?? 0);
+          const total = Number(body.total ?? subtotal - discount + shipping);
+          const status = String(body.status || "جديد");
+          const carrier = String(body.carrier || "Anderson Ecotrack");
+          const tracking = String(body.tracking || "");
+          const coupon = String(body.coupon || "");
+          const createdAt = String(body.createdAt || new Date().toLocaleString("fr-DZ"));
+
           await env.DB.prepare(
             `INSERT INTO orders (id, customer_name, phone, wilaya, commune, delivery_type, items_json, subtotal, discount, shipping, total, status, carrier, tracking, coupon, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -315,22 +355,42 @@ export default {
               id,
               String(customer.name || ""),
               String(customer.phone || ""),
-              `${customer.wilayaCode || ""} - ${customer.wilayaName || ""}`.trim(),
+              wilayaLabel,
               String(customer.commune || ""),
-              String(body.deliveryType || "home"),
+              deliveryType,
               JSON.stringify(items),
-              Number(body.subtotal || body.total || 0),
-              Number(body.discount || 0),
-              Number(body.shipping || 0),
-              Number(body.total || 0),
-              String(body.status || "جديد"),
-              String(body.carrier || ""),
-              String(body.tracking || ""),
-              String(body.coupon || ""),
-              String(body.createdAt || new Date().toLocaleString("fr-DZ"))
+              subtotal,
+              discount,
+              shipping,
+              total,
+              status,
+              carrier,
+              tracking,
+              coupon,
+              createdAt
             )
             .run();
-          return jsonRes({ ok: true, id }, 201);
+
+          const createdOrder = {
+            id,
+            customer_name: String(customer.name || ""),
+            phone: String(customer.phone || ""),
+            wilaya: wilayaLabel,
+            commune: String(customer.commune || ""),
+            delivery_type: deliveryType,
+            items,
+            subtotal,
+            discount,
+            shipping,
+            total,
+            status,
+            carrier,
+            tracking,
+            coupon,
+            created_at: createdAt,
+          };
+
+          return jsonRes({ ok: true, id, order: createdOrder }, 201);
         }
       }
 
@@ -342,6 +402,16 @@ export default {
           const body = await request.json().catch(() => ({}));
           if (body.status !== undefined) {
             await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?").bind(String(body.status), id).run();
+          }
+          if (body.carrier !== undefined || body.tracking !== undefined) {
+            const current = await env.DB.prepare("SELECT carrier, tracking FROM orders WHERE id = ?").bind(id).first();
+            await env.DB.prepare("UPDATE orders SET carrier = ?, tracking = ? WHERE id = ?")
+              .bind(
+                body.carrier !== undefined ? String(body.carrier) : String(current?.carrier || ""),
+                body.tracking !== undefined ? String(body.tracking) : String(current?.tracking || ""),
+                id
+              )
+              .run();
           }
           return jsonRes({ ok: true, id });
         }
@@ -355,12 +425,8 @@ export default {
       // مزامنة الولايات والبلديات وأسعار التوصيل من Anderson EcoTrack
       if (path === "/api/shipping/sync" && request.method === "GET") {
         if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-        const [fees, wilayas, communes] = await Promise.all([
-          ecotrackFetch(env, "/get/fees").catch((e) => ({ error: e.message })),
-          ecotrackFetch(env, "/get/wilayas").catch((e) => ({ error: e.message })),
-          ecotrackFetch(env, "/get/communes").catch((e) => ({ error: e.message })),
-        ]);
-        return jsonRes({ ok: true, fees, wilayas, communes }, 200, { "Cache-Control": "no-store" });
+        const catalog = await getShippingCatalog(env, true);
+        return jsonRes({ ok: true, ...catalog }, 200, { "Cache-Control": "no-store" });
       }
 
       // إرسال طلب مؤكد إلى Anderson EcoTrack
