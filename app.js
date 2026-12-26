@@ -9,12 +9,17 @@
     LAST_ORDER: "dzstore_last_order_ts",
   };
 
+  // تفريغ المنتجات الافتراضية من data.js حتى لا يظهر إلا ما نُشر من لوحة التحكم في D1
+  window.PRODUCTS = [];
+
   const state = {
     lang: localStorage.getItem(KEYS.LANG) || "ar",
     category: "all",
     quickFilter: "all",
     sort: "featured",
     search: "",
+    products: [],
+    productsLoaded: false,
     cart: readJSON(KEYS.CART, []),
     orders: readJSON(KEYS.ORDERS, []),
     cartCoupon: null,
@@ -124,6 +129,67 @@
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function normalizeApiProduct(r) {
+    const titleStr = typeof r.title === "string" ? r.title : (r.title?.ar || r.title?.fr || r.id || "منتج");
+    const descStr = typeof r.description === "string" ? r.description : (r.description?.ar || r.description?.fr || "");
+    let imgs = [];
+    if (Array.isArray(r.images)) {
+      imgs = r.images;
+    } else if (typeof r.images_json === "string" && r.images_json.trim()) {
+      try {
+        const parsed = JSON.parse(r.images_json);
+        if (Array.isArray(parsed)) imgs = parsed;
+      } catch {
+        imgs = [];
+      }
+    }
+    if (!imgs.length) {
+      imgs = ["https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80"];
+    }
+
+    return {
+      id: String(r.id || ""),
+      category: String(r.category || "bags"),
+      title: {
+        ar: typeof r.title === "object" && r.title?.ar ? r.title.ar : titleStr,
+        fr: typeof r.title === "object" && r.title?.fr ? r.title.fr : titleStr,
+      },
+      description: {
+        ar: typeof r.description === "object" && r.description?.ar ? r.description.ar : descStr,
+        fr: typeof r.description === "object" && r.description?.fr ? r.description.fr : descStr,
+      },
+      price: Number(r.price || 0),
+      oldPrice: Number(r.old_price ?? r.oldPrice ?? 0),
+      stock: Number(r.stock ?? 0),
+      rating: Number(r.rating || 4.9),
+      reviewsCount: Number(r.reviewsCount || 0),
+      bestseller: Boolean(r.bestseller),
+      images: imgs,
+      colors: Array.isArray(r.colors) ? r.colors : [],
+      sizes: Array.isArray(r.sizes) ? r.sizes : [],
+      bundles: Array.isArray(r.bundles) ? r.bundles : [],
+      highlights: r.highlights || { ar: [], fr: [] },
+      reviews: Array.isArray(r.reviews) ? r.reviews : [],
+    };
+  }
+
+  async function loadProductsFromApi() {
+    try {
+      const res = await fetch(`/api/products?_t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      const rows = Array.isArray(data.products) ? data.products : [];
+      state.products = rows.map(normalizeApiProduct);
+    } catch {
+      state.products = [];
+    } finally {
+      state.productsLoaded = true;
+      window.PRODUCTS = state.products;
+      renderProducts();
+      renderOffers();
+    }
   }
 
   function applyShippingCatalog(data) {
@@ -369,7 +435,7 @@
 
   function getFilteredProducts() {
     const q = state.search.trim().toLowerCase();
-    let list = (window.PRODUCTS || []).filter((p) => {
+    let list = state.products.filter((p) => {
       if (state.category !== "all" && p.category !== state.category) return false;
       if (state.quickFilter === "offer" && getDiscountPct(p) <= 0) return false;
       if (state.quickFilter === "bestseller" && !p.bestseller) return false;
@@ -422,7 +488,7 @@
 
   function renderOffers() {
     if (!$("offersGrid")) return;
-    const deals = (window.PRODUCTS || []).filter((p) => (p.bundles && p.bundles.length > 1) || getDiscountPct(p) >= 20).slice(0, 3);
+    const deals = state.products.filter((p) => (p.bundles && p.bundles.length > 1) || getDiscountPct(p) >= 20).slice(0, 3);
     $("offersGrid").innerHTML = deals
       .map((p) => {
         const bestBundle = p.bundles && p.bundles.length > 1 ? p.bundles[p.bundles.length - 1] : null;
@@ -487,7 +553,7 @@
   }
 
   function openProductModal(productId) {
-    const p = (window.PRODUCTS || []).find((x) => x.id === productId);
+    const p = state.products.find((x) => x.id === productId);
     if (!p) return;
     state.modal = {
       product: p,
@@ -926,7 +992,7 @@
       }
       const quickAdd = e.target.closest("[data-quick-add]");
       if (quickAdd) {
-        const p = (window.PRODUCTS || []).find((x) => x.id === quickAdd.dataset.quickAdd);
+        const p = state.products.find((x) => x.id === quickAdd.dataset.quickAdd);
         if (p) addToCart(p, 1, p.colors?.[0] || null, p.sizes?.[0] || null);
         return;
       }
@@ -1183,5 +1249,6 @@
   initPixels();
   applyLanguage();
   bindEvents();
+  loadProductsFromApi();
   syncShippingFromApi(true);
 })();
