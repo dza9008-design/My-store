@@ -1,5 +1,6 @@
 const enc = new TextEncoder();
 const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
+const SHIPPING_CACHE_KEY = "ecotrack_fees_v1";
 
 let shippingCache = { ts: 0, data: null };
 
@@ -157,12 +158,139 @@ function normalizeList(raw) {
   return [];
 }
 
+function normalizeWilayaCode(rawCode) {
+  const digits = String(rawCode ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  const num = Number(digits);
+  if (!Number.isFinite(num) || num < 1 || num > 58) return "";
+  return String(num).padStart(2, "0");
+}
+
+function toNumberOrNull(val) {
+  if (val === undefined || val === null || val === "") return null;
+  const n = Number(String(val).replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function normalizeFeesMap(rawFees) {
+  const map = {};
+  if (!rawFees || typeof rawFees !== "object" || rawFees.error) return map;
+
+  const source =
+    rawFees.livraison ??
+    rawFees.tarifs ??
+    rawFees.fees ??
+    rawFees.data ??
+    rawFees;
+
+  const putEntry = (code, row) => {
+    const wilayaCode = normalizeWilayaCode(code);
+    if (!wilayaCode || !row || typeof row !== "object") return;
+
+    const home =
+      toNumberOrNull(row.home) ??
+      toNumberOrNull(row.domicile) ??
+      toNumberOrNull(row.tarif) ??
+      toNumberOrNull(row.tarif_domicile) ??
+      toNumberOrNull(row.home_fee) ??
+      toNumberOrNull(row.price_home) ??
+      0;
+
+    const stopDesk =
+      toNumberOrNull(row.stop_desk) ??
+      toNumberOrNull(row.stopdesk) ??
+      toNumberOrNull(row.desk) ??
+      toNumberOrNull(row.tarif_stop_desk) ??
+      toNumberOrNull(row.stop_desk_fee) ??
+      toNumberOrNull(row.price_stop_desk) ??
+      0;
+
+    const returnFee =
+      toNumberOrNull(row.return) ??
+      toNumberOrNull(row.retour) ??
+      toNumberOrNull(row.return_fee) ??
+      0;
+
+    map[wilayaCode] = {
+      wilaya_code: wilayaCode,
+      home,
+      stop_desk: stopDesk,
+      return_fee: returnFee,
+    };
+  };
+
+  if (Array.isArray(source)) {
+    for (const item of source) {
+      putEntry(
+        item?.wilaya_id ?? item?.wilaya_code ?? item?.code_wilaya ?? item?.code ?? item?.id,
+        item
+      );
+    }
+  } else if (source && typeof source === "object") {
+    for (const [key, item] of Object.entries(source)) {
+      if (item && typeof item === "object") {
+        putEntry(
+          item.wilaya_id ?? item.wilaya_code ?? item.code_wilaya ?? item.code ?? key,
+          item
+        );
+      }
+    }
+  }
+
+  return map;
+}
+
+async function ensureShippingCacheTable(env) {
+  if (!env.DB) return;
+  await env.DB.exec(
+    "CREATE TABLE IF NOT EXISTS shipping_cache (cache_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+  );
+}
+
+async function readD1ShippingFallback(env) {
+  if (!env.DB) return null;
+  try {
+    await ensureShippingCacheTable(env);
+    const row = await env.DB
+      .prepare("SELECT payload_json, updated_at FROM shipping_cache WHERE cache_key = ?")
+      .bind(SHIPPING_CACHE_KEY)
+      .first();
+    if (!row?.payload_json) return null;
+    const parsed = JSON.parse(row.payload_json);
+    return {
+      ...parsed,
+      source: "d1_fallback",
+      cachedAt: row.updated_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function writeD1ShippingCache(env, data) {
+  if (!env.DB) return;
+  try {
+    await ensureShippingCacheTable(env);
+    const nowIso = new Date().toISOString();
+    await env.DB
+      .prepare(
+        `INSERT INTO shipping_cache (cache_key, payload_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at`
+      )
+      .bind(SHIPPING_CACHE_KEY, JSON.stringify(data), nowIso)
+      .run();
+  } catch {}
+}
+
 async function getShippingCatalog(env, force = false) {
   const now = Date.now();
-  // كاش قصير جداً (30 ثانية) لتقليل الضغط مع الحفاظ على شبه لحظية
   if (!force && shippingCache.data && now - shippingCache.ts < 30 * 1000) {
     return shippingCache.data;
   }
+
   const [feesRaw, wilayasRaw, communesRaw] = await Promise.all([
     ecotrackFetch(env, "/get/fees").catch((e) => ({ error: e.message })),
     ecotrackFetch(env, "/get/wilayas").catch((e) => ({ error: e.message })),
@@ -171,9 +299,27 @@ async function getShippingCatalog(env, force = false) {
 
   const wilayas = normalizeList(wilayasRaw);
   const communes = normalizeList(communesRaw);
-  const fees = feesRaw && typeof feesRaw === "object" && !feesRaw.error ? feesRaw : {};
+  const fees = normalizeFeesMap(feesRaw);
+  const hasLiveFees = Object.keys(fees).length > 0;
+
+  if (!hasLiveFees) {
+    const d1Fallback = await readD1ShippingFallback(env);
+    if (d1Fallback && d1Fallback.fees && Object.keys(d1Fallback.fees).length > 0) {
+      return {
+        ...d1Fallback,
+        wilayas: wilayas.length ? wilayas : d1Fallback.wilayas || [],
+        communes: communes.length ? communes : d1Fallback.communes || [],
+        errors: {
+          fees: feesRaw?.error || "Empty fees response from EcoTrack",
+          wilayas: wilayasRaw?.error || "",
+          communes: communesRaw?.error || "",
+        },
+      };
+    }
+  }
 
   const data = {
+    source: hasLiveFees ? "ecotrack" : "empty",
     fees,
     wilayas,
     communes,
@@ -185,9 +331,13 @@ async function getShippingCatalog(env, force = false) {
     updatedAt: new Date().toISOString(),
   };
 
-  if (wilayas.length || communes.length || Object.keys(fees).length) {
+  if (hasLiveFees || wilayas.length || communes.length) {
     shippingCache = { ts: now, data };
+    if (hasLiveFees) {
+      await writeD1ShippingCache(env, data);
+    }
   }
+
   return data;
 }
 
@@ -469,7 +619,7 @@ export default {
           .map((i) => `${i.title || i.name || "Produit"} x${i.qty || 1}`)
           .join(", ")
           .slice(0, 250);
-        const wilayaCode = String(order.wilaya || "").split("-")[0].trim();
+        const wilayaCode = normalizeWilayaCode(String(order.wilaya || "").split("-")[0].trim());
 
         const payload = new URLSearchParams({
           reference: String(order.id),
