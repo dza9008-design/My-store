@@ -760,14 +760,57 @@
         };
       }
 
-      function saveProduct() {
+      async function saveProduct() {
         const obj = buildProductObject();
         if (!obj) return;
+
+        const payload = {
+          id: obj.id,
+          title: obj.title?.ar || obj.id,
+          category: obj.category || "bags",
+          price: Number(obj.price || 0),
+          old_price: Number(obj.oldPrice || 0),
+          stock: Number(obj.stock || 0),
+          description: obj.description?.ar || obj.shortDesc || "",
+          images: Array.isArray(obj.images) ? obj.images : [],
+          is_active: obj.status === "draft" ? 0 : 1,
+        };
+
+        const token = localStorage.getItem("ce_admin_token") || "";
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const endpoint = existing
+          ? `/api/products/${encodeURIComponent(obj.id)}`
+          : "/api/products";
+        const method = existing ? "PUT" : "POST";
+
+        try {
+          const res = await fetch(endpoint, {
+            method,
+            headers,
+            credentials: "include",
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            toast(`❌ فشل الحفظ في D1 (${res.status})`);
+            console.error("D1 save error:", res.status, errText);
+            return;
+          }
+        } catch (err) {
+          toast("❌ تعذر الاتصال بالخادم لحفظ المنتج");
+          console.error("Network save error:", err);
+          return;
+        }
+
         const idx = products.findIndex((p) => p.id === obj.id);
         if (idx >= 0) products[idx] = obj;
         else products.unshift(obj);
         localStorage.setItem(PRODS_KEY, JSON.stringify(products));
-        toast("✅ تم حفظ المنتج بنجاح!");
+
+        toast("✅ تم حفظ المنتج في D1 بنجاح!");
         setTimeout(() => { location.href = "admin.html"; }, 900);
       }
 
