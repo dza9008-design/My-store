@@ -172,6 +172,17 @@ function toNumberOrNull(val) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+function pickFeeValue(row, keys) {
+  if (!row || typeof row !== "object") return null;
+  for (const k of keys) {
+    if (Object.prototype.hasOwnProperty.call(row, k)) {
+      const n = toNumberOrNull(row[k]);
+      if (n !== null) return n;
+    }
+  }
+  return null;
+}
+
 function normalizeFeesMap(rawFees) {
   const map = {};
   if (!rawFees || typeof rawFees !== "object" || rawFees.error) return map;
@@ -179,37 +190,41 @@ function normalizeFeesMap(rawFees) {
   const source =
     rawFees.livraison ??
     rawFees.tarifs ??
+    rawFees.rates ??
     rawFees.fees ??
     rawFees.data ??
     rawFees;
+
+  const homeKeys = [
+    "home",
+    "domicile",
+    "tarif",
+    "tarif_domicile",
+    "home_fee",
+    "price_home",
+    "livraison_domicile",
+  ];
+  const deskKeys = [
+    "stop_desk",
+    "stopdesk",
+    "desk",
+    "stop_desk_fee",
+    "stopdesk_fee",
+    "tarif_stop_desk",
+    "tarif_stopdesk",
+    "bureau",
+    "agence",
+    "livraison_stop_desk",
+  ];
+  const returnKeys = ["return", "retour", "return_fee", "tarif_retour"];
 
   const putEntry = (code, row) => {
     const wilayaCode = normalizeWilayaCode(code);
     if (!wilayaCode || !row || typeof row !== "object") return;
 
-    const home =
-      toNumberOrNull(row.home) ??
-      toNumberOrNull(row.domicile) ??
-      toNumberOrNull(row.tarif) ??
-      toNumberOrNull(row.tarif_domicile) ??
-      toNumberOrNull(row.home_fee) ??
-      toNumberOrNull(row.price_home) ??
-      0;
-
-    const stopDesk =
-      toNumberOrNull(row.stop_desk) ??
-      toNumberOrNull(row.stopdesk) ??
-      toNumberOrNull(row.desk) ??
-      toNumberOrNull(row.tarif_stop_desk) ??
-      toNumberOrNull(row.stop_desk_fee) ??
-      toNumberOrNull(row.price_stop_desk) ??
-      0;
-
-    const returnFee =
-      toNumberOrNull(row.return) ??
-      toNumberOrNull(row.retour) ??
-      toNumberOrNull(row.return_fee) ??
-      0;
+    const home = pickFeeValue(row, homeKeys) ?? 0;
+    const stopDesk = pickFeeValue(row, deskKeys) ?? 0;
+    const returnFee = pickFeeValue(row, returnKeys) ?? 0;
 
     map[wilayaCode] = {
       wilaya_code: wilayaCode,
@@ -309,6 +324,7 @@ async function getShippingCatalog(env, force = false) {
         ...d1Fallback,
         wilayas: wilayas.length ? wilayas : d1Fallback.wilayas || [],
         communes: communes.length ? communes : d1Fallback.communes || [],
+        sample_28: d1Fallback.fees["28"] || null,
         errors: {
           fees: feesRaw?.error || "Empty fees response from EcoTrack",
           wilayas: wilayasRaw?.error || "",
@@ -321,6 +337,7 @@ async function getShippingCatalog(env, force = false) {
   const data = {
     source: hasLiveFees ? "ecotrack" : "empty",
     fees,
+    sample_28: fees["28"] || null,
     wilayas,
     communes,
     errors: {
