@@ -11,6 +11,7 @@
 
   // تفريغ المنتجات الافتراضية من data.js حتى لا يظهر إلا ما نُشر من لوحة التحكم في D1
   window.PRODUCTS = [];
+  window.SHIPPING_FEES = {};
 
   const state = {
     lang: localStorage.getItem(KEYS.LANG) || "ar",
@@ -114,7 +115,12 @@
     if (forceFree) return 0;
     if (CFG.freeShippingThreshold > 0 && afterDiscount >= CFG.freeShippingThreshold) return 0;
     if (!wilayaObj) return null;
-    return deliveryType === "desk" ? Number(wilayaObj.desk || 0) : Number(wilayaObj.home || 0);
+    const code = String(wilayaObj.code || "").padStart(2, "0");
+    const feeObj = window.SHIPPING_FEES?.[code];
+    if (deliveryType === "desk") {
+      return Number(feeObj?.stop_desk ?? wilayaObj.stop_desk ?? wilayaObj.desk ?? 0);
+    }
+    return Number(feeObj?.home ?? wilayaObj.home ?? 0);
   }
 
   function buildWhatsappUrl(text) {
@@ -146,7 +152,7 @@
       }
     }
     if (!imgs.length) {
-      imgs = ["https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80"];
+      imgs = ["https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=800&q=80"];
     }
 
     return {
@@ -198,6 +204,18 @@
     const apiWilayas = Array.isArray(data.wilayas) ? data.wilayas : [];
     const apiCommunes = Array.isArray(data.communes) ? data.communes : [];
 
+    // تخزين القاموس المطبّع مباشرة لسهولة القراءة في index.html و app.js
+    const normalizedFees = {};
+    Object.keys(fees).forEach((k) => {
+      const code = String(k).replace(/\D/g, "").padStart(2, "0");
+      if (!code || code === "00") return;
+      const f = fees[k] || {};
+      const home = Number(f.home ?? f.domicile ?? f.tarif ?? 0);
+      const stopDesk = Number(f.stop_desk ?? f.stopdesk ?? f.desk ?? f.tarif_stopdesk ?? f.tarif_stop_desk ?? 0);
+      normalizedFees[code] = { home, stop_desk: stopDesk };
+    });
+    window.SHIPPING_FEES = normalizedFees;
+
     if (apiCommunes.length) {
       window.COMMUNES = apiCommunes;
     }
@@ -207,24 +225,38 @@
     );
 
     apiWilayas.forEach((w) => {
-      const code = String(w.wilaya_id || w.code || w.id || "").padStart(2, "0");
+      const code = String(w.wilaya_id || w.code || w.id || "").replace(/\D/g, "").padStart(2, "0");
       if (!code || code === "00") return;
-      const existing = baseMap.get(code) || { code, ar: w.name || code, fr: w.name || code, home: 600, desk: 400 };
-      const f = fees[code] || fees[String(Number(code))] || {};
+      const existing = baseMap.get(code) || {
+        code,
+        ar: w.name || code,
+        fr: w.name || code,
+        home: 600,
+        desk: 400,
+        stop_desk: 400,
+      };
+      const f = normalizedFees[code];
       existing.ar = w.ar || w.name || w.wilaya_name || existing.ar;
       existing.fr = w.fr || w.name || w.wilaya_name || existing.fr;
-      existing.home = Number(f.tarif ?? f.home ?? f.domicile ?? existing.home) || existing.home;
-      existing.desk = Number(f.tarif_stopdesk ?? f.desk ?? f.stop_desk ?? existing.desk) || existing.desk;
+      if (f) {
+        if (f.home >= 0) existing.home = f.home;
+        if (f.stop_desk >= 0) {
+          existing.desk = f.stop_desk;
+          existing.stop_desk = f.stop_desk;
+        }
+      }
       baseMap.set(code, existing);
     });
 
-    Object.keys(fees).forEach((k) => {
-      const code = String(k).padStart(2, "0");
+    Object.keys(normalizedFees).forEach((code) => {
       const existing = baseMap.get(code);
       if (!existing) return;
-      const f = fees[k] || {};
-      existing.home = Number(f.tarif ?? f.home ?? f.domicile ?? existing.home) || existing.home;
-      existing.desk = Number(f.tarif_stopdesk ?? f.desk ?? f.stop_desk ?? existing.desk) || existing.desk;
+      const f = normalizedFees[code];
+      if (f.home >= 0) existing.home = f.home;
+      if (f.stop_desk >= 0) {
+        existing.desk = f.stop_desk;
+        existing.stop_desk = f.stop_desk;
+      }
     });
 
     if (baseMap.size) {
@@ -346,10 +378,10 @@
   }
 
   function applyBrand() {
-    if ($("brandLogo")) $("brandLogo").textContent = CFG.brandLogo || "DZ";
-    if ($("footerBrandLogo")) $("footerBrandLogo").textContent = CFG.brandLogo || "DZ";
-    if ($("brandName")) $("brandName").textContent = CFG.brandName || "DZ Store";
-    if ($("footerBrandName")) $("footerBrandName").textContent = CFG.brandName || "DZ Store";
+    if ($("brandLogo")) $("brandLogo").textContent = CFG.brandLogo || "CE";
+    if ($("footerBrandLogo")) $("footerBrandLogo").textContent = CFG.brandLogo || "CE";
+    if ($("brandName")) $("brandName").textContent = CFG.brandName || "Chic & Elegance";
+    if ($("footerBrandName")) $("footerBrandName").textContent = CFG.brandName || "Chic & Elegance";
     if ($("heroImage") && CFG.heroImage) $("heroImage").src = CFG.heroImage;
     if ($("footerPhoneLink")) {
       $("footerPhoneLink").href = `tel:${CFG.phone || ""}`;
@@ -358,8 +390,8 @@
     if ($("footerEmail")) $("footerEmail").textContent = CFG.email || "";
     const waGreet = buildWhatsappUrl(
       state.lang === "ar"
-        ? `مرحباً، أود الاستفسار عن منتجات ${CFG.brandName || "المتجر"}`
-        : `Bonjour, je souhaite me renseigner sur les produits de ${CFG.brandName || "la boutique"}`
+        ? `مرحباً، أود الاستفسار عن منتجات ${CFG.brandName || "Chic & Elegance"}`
+        : `Bonjour, je souhaite me renseigner sur les produits de ${CFG.brandName || "Chic & Elegance"}`
     );
     if ($("footerWhatsappLink")) $("footerWhatsappLink").href = waGreet;
     if ($("floatingWhatsapp")) $("floatingWhatsapp").href = waGreet;
@@ -372,14 +404,14 @@
     if ($("langToggle")) $("langToggle").textContent = isAr ? "FR" : "AR";
     if ($("pageTitle")) {
       $("pageTitle").textContent = isAr
-        ? `${CFG.brandName || "DZ Store"} — متجر إلكتروني جزائري`
-        : `${CFG.brandName || "DZ Store"} — Boutique en ligne Algérie`;
+        ? `${CFG.brandName || "Chic & Elegance"} — متجر إلكتروني جزائري`
+        : `${CFG.brandName || "Chic & Elegance"} — Boutique en ligne Algérie`;
     }
     if ($("announcementText") && CFG.announcement) {
       $("announcementText").textContent = CFG.announcement[state.lang] || "";
     }
     if ($("footerCopy")) {
-      $("footerCopy").textContent = t("copyRight", { y: CFG.year || 2026, b: CFG.brandName || "DZ Store" });
+      $("footerCopy").textContent = t("copyRight", { y: CFG.year || 2026, b: CFG.brandName || "Chic & Elegance" });
     }
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -478,7 +510,7 @@
             </div>
             <div class="product-actions">
               <button type="button" class="btn btn-primary btn-sm" data-open="${p.id}">${escapeHtml(t("orderNow"))}</button>
-              <button type="button" class="btn btn-outline btn-sm" data-quick-add="${p.id}" aria-label="${escapeHtml(t("addToCart"))}">🛒</button>
+              <button type="button" class="btn btn-outline btn-sm" data-quick-add="${p.id}" aria-label="${escapeHtml(t("addToCart"))}">+</button>
             </div>
           </div>
         </article>`;
@@ -689,20 +721,17 @@
   function updateModalSummary() {
     if (!state.modal.product) return;
     const pr = getModalPricing();
+    const isFree = pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold);
+    const code = pr.wilayaObj ? String(pr.wilayaObj.code).padStart(2, "0") : "";
+    const feeObj = code ? window.SHIPPING_FEES?.[code] : null;
+    const homeFee = feeObj?.home ?? pr.wilayaObj?.home ?? 0;
+    const deskFee = feeObj?.stop_desk ?? pr.wilayaObj?.stop_desk ?? pr.wilayaObj?.desk ?? 0;
 
     if ($("homePriceLabel")) {
-      $("homePriceLabel").textContent = pr.wilayaObj
-        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-          ? t("free")
-          : money(pr.wilayaObj.home)
-        : "—";
+      $("homePriceLabel").textContent = pr.wilayaObj ? (isFree ? t("free") : money(homeFee)) : "—";
     }
     if ($("deskPriceLabel")) {
-      $("deskPriceLabel").textContent = pr.wilayaObj
-        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-          ? t("free")
-          : money(pr.wilayaObj.desk)
-        : "—";
+      $("deskPriceLabel").textContent = pr.wilayaObj ? (isFree ? t("free") : money(deskFee)) : "—";
     }
 
     if ($("summarySubtotal")) $("summarySubtotal").textContent = money(pr.subtotal);
@@ -816,19 +845,17 @@
 
   function updateCartCheckoutSummary() {
     const pr = getCartCheckoutPricing();
+    const isFree = pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold);
+    const code = pr.wilayaObj ? String(pr.wilayaObj.code).padStart(2, "0") : "";
+    const feeObj = code ? window.SHIPPING_FEES?.[code] : null;
+    const homeFee = feeObj?.home ?? pr.wilayaObj?.home ?? 0;
+    const deskFee = feeObj?.stop_desk ?? pr.wilayaObj?.stop_desk ?? pr.wilayaObj?.desk ?? 0;
+
     if ($("cartHomePrice")) {
-      $("cartHomePrice").textContent = pr.wilayaObj
-        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-          ? t("free")
-          : money(pr.wilayaObj.home)
-        : "—";
+      $("cartHomePrice").textContent = pr.wilayaObj ? (isFree ? t("free") : money(homeFee)) : "—";
     }
     if ($("cartDeskPrice")) {
-      $("cartDeskPrice").textContent = pr.wilayaObj
-        ? pr.forceFree || (CFG.freeShippingThreshold > 0 && pr.afterDiscount >= CFG.freeShippingThreshold)
-          ? t("free")
-          : money(pr.wilayaObj.desk)
-        : "—";
+      $("cartDeskPrice").textContent = pr.wilayaObj ? (isFree ? t("free") : money(deskFee)) : "—";
     }
 
     if ($("cartOrderSummary")) {
@@ -858,7 +885,7 @@
       .map((i) => `- ${i.title} (x${i.qty})${i.variant ? ` [${i.variant}]` : ""}: ${i.price} DZD`)
       .join("\n");
     const waMsg = [
-      `🛍️ ${CFG.brandName || "DZ Store"} - #${order.id}`,
+      `🛍️ ${CFG.brandName || "Chic & Elegance"} - #${order.id}`,
       `👤 ${order.customer.name}`,
       `📞 ${order.customer.phone}`,
       `📍 ${order.customer.wilayaCode} - ${order.customer.wilayaName} / ${order.customer.commune}`,
