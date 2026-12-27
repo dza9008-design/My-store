@@ -279,6 +279,17 @@
       font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0;
     }
 
+    .store-link-box {
+      margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--surface-alt);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .store-link-box label { font-size: 12.5px; font-weight: 800; }
+    .store-link-box input {
+      flex: 1 1 220px; border: 1px solid #cbd5e1; border-radius: 10px;
+      padding: 7px 10px; background: #fff; font-size: 12.5px;
+    }
+
     .bottom-nav {
       display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
       background: rgba(255,255,255,.97); backdrop-filter: blur(12px);
@@ -397,6 +408,7 @@
 
         <div class="sb-group">إدارة المتجر</div>
         <button class="nav-btn" data-view="products"><span class="ico">📦</span>المنتجات والمخزون<span class="cnt" id="navProdCnt">0</span></button>
+        <button class="nav-btn" data-view="categories"><span class="ico">🏷️</span>التصنيفات<span class="cnt" id="navCatCnt">0</span></button>
         <a class="nav-btn" href="product-editor.html"><span class="ico">➕</span>إضافة منتج جديد</a>
         <button class="nav-btn" data-view="customers"><span class="ico">👥</span>العملاء (CRM)</button>
         <button class="nav-btn" data-view="coupons"><span class="ico">🎟️</span>الكوبونات والعروض</button>
@@ -435,12 +447,20 @@
 
           <div class="card">
             <div class="card-head"><h2>⚡ إجراءات سريعة</h2></div>
-            <div class="card-body" style="display:flex;flex-wrap:wrap;gap:8px">
-              <button type="button" class="btn btn-primary btn-sm" data-goto="orders">📥 إدارة الطلبات</button>
-              <a href="product-editor.html" class="btn btn-outline btn-sm">➕ إضافة منتج</a>
-              <button type="button" class="btn btn-outline btn-sm" data-goto="shipping">🚚 ربط شركة توصيل (API)</button>
-              <button type="button" class="btn btn-outline btn-sm" data-goto="coupons">🎟️ إنشاء كوبون</button>
-              <button type="button" class="btn btn-outline btn-sm" data-goto="settings">⚙️ تخصيص المتجر</button>
+            <div class="card-body">
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn btn-primary btn-sm" data-goto="orders">📥 إدارة الطلبات</button>
+                <a href="product-editor.html" class="btn btn-outline btn-sm">➕ إضافة منتج</a>
+                <button type="button" class="btn btn-outline btn-sm" data-goto="categories">🏷️ التصنيفات</button>
+                <button type="button" class="btn btn-outline btn-sm" data-goto="shipping">🚚 ربط شركة توصيل (API)</button>
+                <button type="button" class="btn btn-outline btn-sm" data-goto="coupons">🎟️ إنشاء كوبون</button>
+                <button type="button" class="btn btn-outline btn-sm" data-goto="settings">⚙️ تخصيص المتجر</button>
+              </div>
+              <div class="store-link-box">
+                <label for="adminStoreLinkInput">🔗 رابط المتجر</label>
+                <input type="text" id="adminStoreLinkInput" dir="ltr" readonly />
+                <button type="button" class="btn btn-primary btn-sm" id="copyAdminStoreLinkBtn">📋 نسخ رابط المتجر</button>
+              </div>
             </div>
           </div>
 
@@ -523,6 +543,27 @@
               </table>
             </div>
             <div class="m-list" id="productsMobile"></div>
+          </div>
+        </section>
+
+        <!-- 3b. التصنيفات -->
+        <section id="view-categories" class="view hidden">
+          <div class="grid-2-eq">
+            <div class="card">
+              <div class="card-head"><h2>🏷️ إضافة تصنيف جديد</h2></div>
+              <div class="card-body">
+                <form id="categoryForm">
+                  <div class="field"><label>اسم التصنيف (عربي) *</label><input type="text" id="catAr" required placeholder="مثال: حقائب يد" /></div>
+                  <div class="field"><label>Nom de catégorie (FR)</label><input type="text" id="catFr" dir="ltr" placeholder="Ex: Sacs à main" /></div>
+                  <div class="field"><label>المعرّف (ID — اختياري)</label><input type="text" id="catId" dir="ltr" placeholder="bags" /></div>
+                  <button type="submit" class="btn btn-primary btn-block">➕ إضافة التصنيف</button>
+                </form>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>التصنيفات الحالية</h2><button type="button" class="btn btn-outline btn-sm" id="copyCategoriesJsBtn">📋 نسخ لـ data.js</button></div>
+              <div class="card-body" id="categoriesList"></div>
+            </div>
           </div>
         </section>
 
@@ -817,6 +858,7 @@
       const K = {
         ORDERS: "dzstore_orders",
         PRODS: "dzstore_admin_products",
+        CATS: "dzstore_admin_categories",
         COUPONS: "dzstore_admin_coupons",
         WILAYAS: "dzstore_admin_wilayas",
         COMMUNES: "dzstore_admin_communes",
@@ -988,12 +1030,19 @@
         return merged;
       }
 
+      function loadCategories() {
+        const saved = read(K.CATS, null);
+        if (Array.isArray(saved) && saved.length) return saved;
+        return structuredClone(window.CATEGORIES || []);
+      }
+
       const state = {
         view: "overview",
         orderTab: "all",
         selected: new Set(),
         orders: read(K.ORDERS, []),
         products: read(K.PRODS, structuredClone(window.PRODUCTS || [])),
+        categories: loadCategories(),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
         communes: read(K.COMMUNES, []),
@@ -1025,6 +1074,29 @@
       }
       function copyText(txt, msg = "تم النسخ!") {
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
+      }
+
+      function getStoreUrl() {
+        const base = window.location.href.replace(/[^/]*(\?.*)?$/, "");
+        return `${base}index.html`;
+      }
+
+      function getProductOrderUrl(productId) {
+        const base = window.location.href.replace(/[^/]*(\?.*)?$/, "");
+        return `${base}index.html?product=${encodeURIComponent(productId)}`;
+      }
+
+      async function shareOrCopyProduct(productId, title = "") {
+        const url = getProductOrderUrl(productId);
+        try {
+          if (navigator.share) {
+            await navigator.share({ title: title || state.settings.brandName, url });
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+        copyText(url, "تم نسخ رابط طلب المنتج!");
       }
 
       async function syncFromD1(notify = false, silentAlert = false) {
@@ -1201,6 +1273,8 @@
         $("bnNewCnt").textContent = newCnt;
         $("bnNewCnt").classList.toggle("hidden", newCnt === 0);
         $("navProdCnt").textContent = state.products.length;
+        if ($("navCatCnt")) $("navCatCnt").textContent = state.categories.length;
+        if ($("adminStoreLinkInput")) $("adminStoreLinkInput").value = getStoreUrl();
       }
 
       async function apiCall(targetUrl, method, headers, body) {
@@ -1336,8 +1410,9 @@
 
       const TITLES = {
         overview: "الرئيسية", orders: "إدارة الطلبات", products: "المنتجات والمخزون",
-        customers: "العملاء (CRM)", coupons: "الكوبونات والعروض", shipping: "التوصيل والربط API",
-        analytics: "التحليلات", integrations: "التكاملات والبكسلات", settings: "تخصيص المتجر",
+        categories: "التصنيفات", customers: "العملاء (CRM)", coupons: "الكوبونات والعروض",
+        shipping: "التوصيل والربط API", analytics: "التحليلات", integrations: "التكاملات والبكسلات",
+        settings: "تخصيص المتجر",
       };
 
       function switchView(view) {
@@ -1358,6 +1433,7 @@
         if (state.view === "overview") renderOverview();
         if (state.view === "orders") renderOrders();
         if (state.view === "products") renderProducts();
+        if (state.view === "categories") renderCategories();
         if (state.view === "customers") renderCustomers();
         if (state.view === "coupons") renderCoupons();
         if (state.view === "shipping") renderShipping();
@@ -1529,7 +1605,7 @@
 
       function renderProducts() {
         $("productsTbody").innerHTML = state.products.map((p) => {
-          const cat = (window.CATEGORIES || []).find((c) => c.id === p.category)?.ar || p.category;
+          const cat = state.categories.find((c) => c.id === p.category)?.ar || (window.CATEGORIES || []).find((c) => c.id === p.category)?.ar || p.category;
           const b = p.stock <= 0 ? `<span class="badge b-red">نفد</span>` : p.stock <= 8 ? `<span class="badge b-amber">محدود</span>` : `<span class="badge b-green">متوفر</span>`;
           return `<tr>
             <td><div style="display:flex;align-items:center;gap:10px"><img class="thumb" src="${esc(p.images?.[0] || "")}" alt="" /><strong>${esc(p.title?.ar)}</strong></div></td>
@@ -1538,7 +1614,7 @@
             <td class="muted">${p.oldPrice > p.price ? `<del>${money(p.oldPrice)}</del>` : "—"}</td>
             <td><div style="display:inline-flex;align-items:center;gap:6px"><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="-1">−</button><strong>${p.stock}</strong><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button></div></td>
             <td>${b}</td>
-            <td><a class="btn btn-outline btn-sm" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a> <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button></td>
+            <td><a class="btn btn-outline btn-sm" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a> <button class="btn btn-info btn-sm" data-share-p="${esc(p.id)}" data-title="${esc(p.title?.ar || "")}">مشاركة</button> <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button></td>
           </tr>`;
         }).join("");
 
@@ -1554,10 +1630,21 @@
               <span class="muted">المخزون: <strong>${p.stock}</strong></span>
               <button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button>
               <a class="btn btn-outline btn-sm" style="margin-inline-start:auto" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a>
+              <button class="btn btn-info btn-sm" data-share-p="${esc(p.id)}" data-title="${esc(p.title?.ar || "")}">مشاركة</button>
               <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button>
             </div>
           </div>`;
         }).join("");
+      }
+
+      function renderCategories() {
+        $("categoriesList").innerHTML = state.categories.length
+          ? `<div style="display:flex;flex-direction:column;gap:8px">${state.categories.map((c, i) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:10px">
+                <div><strong>${esc(c.ar || c.id)}</strong> <span class="muted" dir="ltr">${esc(c.fr || "")} • ${esc(c.id)}</span></div>
+                <button class="btn btn-bad btn-sm" data-del-cat="${i}">حذف</button>
+              </div>`).join("")}</div>`
+          : `<div class="empty">لا توجد تصنيفات بعد.</div>`;
       }
 
       function renderCustomers() {
@@ -1744,6 +1831,8 @@
       }
 
       function handleProductClick(e) {
+        const sh = e.target.closest("[data-share-p]");
+        if (sh) { shareOrCopyProduct(sh.dataset.shareP, sh.dataset.title || ""); return; }
         const stk = e.target.closest("[data-stk]");
         if (stk) {
           const p = state.products.find((x) => x.id === stk.dataset.stk);
@@ -1790,6 +1879,8 @@
       $("menuToggle").addEventListener("click", () => { $("sidebar").classList.add("open"); $("sbOverlay").classList.remove("hidden"); });
       $("bnMore").addEventListener("click", () => { $("sidebar").classList.add("open"); $("sbOverlay").classList.remove("hidden"); });
       $("sbOverlay").addEventListener("click", () => { $("sidebar").classList.remove("open"); $("sbOverlay").classList.add("hidden"); });
+
+      $("copyAdminStoreLinkBtn").addEventListener("click", () => copyText(getStoreUrl(), "تم نسخ رابط المتجر!"));
 
       $("refreshD1Top").addEventListener("click", () => syncFromD1(true));
       $("syncOrdersBtn").addEventListener("click", () => syncFromD1(true));
@@ -1856,6 +1947,32 @@
       $("productsTbody").addEventListener("click", handleProductClick);
       $("productsMobile").addEventListener("click", handleProductClick);
       $("copyProductsJsBtn").addEventListener("click", () => copyText(`window.PRODUCTS = ${JSON.stringify(state.products, null, 2)};`, "نُسخ كود PRODUCTS!"));
+
+      $("categoryForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const ar = $("catAr").value.trim();
+        if (!ar) return;
+        const fr = $("catFr").value.trim() || ar;
+        const rawId = $("catId").value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-|-$/g, "");
+        const id = rawId || `cat-${Date.now().toString().slice(-5)}`;
+        state.categories = state.categories.filter((c) => c.id !== id);
+        state.categories.push({ id, ar, fr });
+        save(K.CATS, state.categories);
+        $("categoryForm").reset();
+        applyBranding();
+        renderCategories();
+        toast("تمت إضافة التصنيف");
+      });
+      $("categoriesList").addEventListener("click", (e) => {
+        const d = e.target.closest("[data-del-cat]");
+        if (!d || !confirm("حذف هذا التصنيف؟")) return;
+        state.categories.splice(Number(d.dataset.delCat), 1);
+        save(K.CATS, state.categories);
+        applyBranding();
+        renderCategories();
+        toast("تم حذف التصنيف");
+      });
+      $("copyCategoriesJsBtn").addEventListener("click", () => copyText(`window.CATEGORIES = ${JSON.stringify(state.categories, null, 2)};`, "نُسخ كود CATEGORIES!"));
 
       $("custSearch").addEventListener("input", renderCustomers);
       $("couponForm").addEventListener("submit", (e) => {
@@ -1943,12 +2060,12 @@
       });
 
       $("copyFullDataBtn").addEventListener("click", () => copyText(
-        `${buildStoreCfgJs()}\n\nwindow.COUPONS = ${JSON.stringify(state.coupons, null, 2)};\n\nwindow.PRODUCTS = ${JSON.stringify(state.products, null, 2)};\n\nwindow.WILAYAS = ${JSON.stringify(state.wilayas, null, 2)};`,
+        `${buildStoreCfgJs()}\n\nwindow.CATEGORIES = ${JSON.stringify(state.categories, null, 2)};\n\nwindow.COUPONS = ${JSON.stringify(state.coupons, null, 2)};\n\nwindow.PRODUCTS = ${JSON.stringify(state.products, null, 2)};\n\nwindow.WILAYAS = ${JSON.stringify(state.wilayas, null, 2)};`,
         "تم نسخ كل التعديلات!"
       ));
 
       const doBackup = () => {
-        const blob = new Blob([JSON.stringify({ orders: state.orders, products: state.products, coupons: state.coupons, wilayas: state.wilayas, carriers: state.carriers, settings: state.settings }, null, 2)], { type: "application/json" });
+        const blob = new Blob([JSON.stringify({ orders: state.orders, products: state.products, categories: state.categories, coupons: state.coupons, wilayas: state.wilayas, carriers: state.carriers, settings: state.settings }, null, 2)], { type: "application/json" });
         const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `dzstore-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
       };
       $("backupBtn").addEventListener("click", doBackup);
@@ -1961,6 +2078,7 @@
             const d = JSON.parse(r.result);
             if (Array.isArray(d.orders)) { state.orders = d.orders; save(K.ORDERS, d.orders); }
             if (Array.isArray(d.products)) { state.products = d.products; save(K.PRODS, d.products); }
+            if (Array.isArray(d.categories)) { state.categories = d.categories; save(K.CATS, d.categories); }
             if (Array.isArray(d.coupons)) { state.coupons = d.coupons; save(K.COUPONS, d.coupons); }
             if (Array.isArray(d.wilayas)) { state.wilayas = d.wilayas; save(K.WILAYAS, d.wilayas); }
             if (Array.isArray(d.carriers)) { state.carriers = d.carriers; save(K.CARRIERS, d.carriers); }
