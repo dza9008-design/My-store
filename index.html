@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="متجر إلكتروني جزائري - الدفع عند الاستلام والتوصيل لجميع ولايات الجزائر (58 ولاية)" />
-  <title id="pageTitle">DZ Store — متجر إلكتروني جزائري</title>
+  <meta name="description" content="Chic & Elegance — متجر إلكتروني جزائري، الدفع عند الاستلام والتوصيل لجميع ولايات الجزائر (58 ولاية)" />
+  <title id="pageTitle">Chic & Elegance — متجر إلكتروني جزائري</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -14,17 +14,17 @@
   <!-- شريط الإعلان العلوي -->
   <div class="announcement-bar" id="announcementBar">
     <div class="container announcement-inner">
-      <p id="announcementText">🚚 توصيل سريع لـ 58 ولاية • الدفع عند الاستلام مع إمكانية فحص المنتج قبل الدفع</p>
+      <p id="announcementText">توصيل سريع لـ 58 ولاية • الدفع عند الاستلام مع إمكانية فحص المنتج</p>
     </div>
   </div>
 
-  <!-- الهيدر الرئيسي -->
+  <!-- الهيدر الرئيسي (Minimalist) -->
   <header class="site-header" id="siteHeader">
     <div class="container header-inner">
       <a href="#top" class="brand" aria-label="الرئيسية">
-        <span class="brand-logo" id="brandLogo">DZ</span>
+        <span class="brand-logo" id="brandLogo">CE</span>
         <span class="brand-text">
-          <strong id="brandName">DZ Store</strong>
+          <strong id="brandName">Chic &amp; Elegance</strong>
           <small id="brandTagline" data-i18n="tagline">تسوق بثقة • الدفع عند الاستلام</small>
         </span>
       </a>
@@ -42,7 +42,7 @@
         <button type="button" class="icon-btn lang-btn" id="langToggle" aria-label="تبديل اللغة">FR</button>
 
         <button type="button" class="icon-btn" id="ordersBtn" aria-label="طلباتي">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
             <rect x="9" y="3" width="6" height="4" rx="1"></rect>
             <path d="M9 12h6M9 16h4"></path>
@@ -50,10 +50,9 @@
         </button>
 
         <button type="button" class="icon-btn cart-btn" id="cartBtn" aria-label="سلة التسوق">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="9" cy="20" r="1.5"></circle>
-            <circle cx="18" cy="20" r="1.5"></circle>
-            <path d="M3 4h2l2.4 11a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6"></path>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M6 8h12l-1 12H7L6 8Z"></path>
+            <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
           </svg>
           <span class="badge-count" id="cartCount">0</span>
         </button>
@@ -62,41 +61,75 @@
   </header>
 
   <main id="top">
-    <!-- البانر الرئيسي (Hero) -->
+    <!-- البانر الرئيسي الداكن بحواف دائرية (مطابق للتصميم المرجعي) -->
     <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-content">
-          <span class="hero-pill" id="heroPill" data-i18n="heroPill">✨ عروض جديدة • توصيل لـ 58 ولاية</span>
-          <h1 id="heroTitle" data-i18n="heroTitle">منتجات أصلية بجودة عالية تصلك حتى باب منزلك</h1>
-          <p id="heroSubtitle" data-i18n="heroSubtitle">اطلب الآن في أقل من دقيقة بدون بطاقة بنكية، ادفع عند الاستلام بعد معاينة الطلب مع خدمة عملاء سريعة.</p>
-          <div class="hero-cta">
-            <a href="#catalog" class="btn btn-primary" data-i18n="shopNow">تصفح المنتجات</a>
-            <a href="#offersSection" class="btn btn-outline" data-i18n="viewOffers">العروض والباقات</a>
-          </div>
-          <div class="hero-stats">
-            <div><strong dir="ltr">+12,000</strong><span data-i18n="statClients">عميل راضٍ</span></div>
-            <div><strong dir="ltr">58</strong><span data-i18n="statWilayas">ولاية مغطاة</span></div>
-            <div><strong dir="ltr">24-48h</strong><span data-i18n="statDelivery">توصيل سريع</span></div>
-          </div>
-        </div>
-
-        <div class="hero-visual">
-          <div class="hero-card">
-            <img id="heroImage" src="https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=80" alt="منتج مميز" loading="eager" />
-            <div class="hero-float hero-float-top">
-              <span class="dot-live"></span>
-              <span data-i18n="floatVerified">منتجات مضمونة 100%</span>
+      <div class="container">
+        <div class="hero-banner">
+          <div class="hero-content">
+            <span class="hero-pill" id="heroPill" data-i18n="heroPill">تشكيلة جديدة • توصيل لـ 58 ولاية</span>
+            <h1 id="heroTitle" data-i18n="heroTitle">منتجات أصلية بجودة عالية تصلك حتى باب منزلك</h1>
+            <p id="heroSubtitle" data-i18n="heroSubtitle">اطلب الآن في أقل من دقيقة بدون بطاقة بنكية، ادفع عند الاستلام بعد معاينة الطلب.</p>
+            <div class="hero-cta">
+              <a href="#catalog" class="btn btn-light-pill" data-i18n="shopNow">تصفح التشكيلة &laquo;</a>
+              <a href="#offersSection" class="btn btn-ghost-pill" data-i18n="viewOffers">العروض</a>
             </div>
-            <div class="hero-float hero-float-bottom">
-              <strong data-i18n="floatCod">الدفع عند الاستلام</strong>
-              <small data-i18n="floatCheck">عاين طلبك قبل الدفع</small>
+            <div class="hero-stats">
+              <div><strong dir="ltr">+12,000</strong><span data-i18n="statClients">عميل راضٍ</span></div>
+              <div><strong dir="ltr">58</strong><span data-i18n="statWilayas">ولاية مغطاة</span></div>
+              <div><strong dir="ltr">24-48h</strong><span data-i18n="statDelivery">توصيل سريع</span></div>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="hero-card">
+              <img id="heroImage" src="https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80" alt="منتج مميز" loading="eager" />
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- شريط المميزات والثقة -->
+    <!-- شريط التصنيفات (أقراص أفقية) -->
+    <section class="categories-section">
+      <div class="container">
+        <div class="categories-list" id="categoriesList" role="tablist" aria-label="التصنيفات"></div>
+      </div>
+    </section>
+
+    <!-- كتالوج المنتجات (2 Columns on Mobile) -->
+    <section class="catalog-section" id="catalog">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 id="catalogTitle" data-i18n="catalogTitle">أحدث المنتجات</h2>
+            <p class="muted" id="productsCount"></p>
+          </div>
+          <div class="catalog-controls">
+            <div class="quick-filters" id="quickFilters">
+              <button type="button" class="chip active" data-filter="all" data-i18n="filterAll">الكل</button>
+              <button type="button" class="chip" data-filter="offer" data-i18n="filterOffers">تخفيضات</button>
+              <button type="button" class="chip" data-filter="bestseller" data-i18n="filterBest">الأكثر مبيعاً</button>
+            </div>
+            <select id="sortSelect" aria-label="ترتيب المنتجات">
+              <option value="featured" data-i18n="sortFeatured">المميزة</option>
+              <option value="price-asc" data-i18n="sortPriceAsc">الأقل سعراً</option>
+              <option value="price-desc" data-i18n="sortPriceDesc">الأعلى سعراً</option>
+              <option value="discount" data-i18n="sortDiscount">أكبر تخفيض</option>
+              <option value="rating" data-i18n="sortRating">الأعلى تقييماً</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="products-grid" id="productsGrid"></div>
+
+        <div class="empty-state hidden" id="emptyState">
+          <p data-i18n="noResults">لا توجد منتجات مطابقة لبحثك.</p>
+          <button type="button" class="btn btn-outline" id="resetFiltersBtn" data-i18n="resetFilters">عرض جميع المنتجات</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- شريط المميزات والثقة (Minimal Row) -->
     <section class="trust-bar">
       <div class="container trust-grid">
         <div class="trust-item">
@@ -130,52 +163,12 @@
       </div>
     </section>
 
-    <!-- شريط التصنيفات -->
-    <section class="categories-section">
-      <div class="container">
-        <div class="categories-list" id="categoriesList" role="tablist" aria-label="التصنيفات"></div>
-      </div>
-    </section>
-
-    <!-- كتالوج المنتجات -->
-    <section class="catalog-section" id="catalog">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 id="catalogTitle" data-i18n="catalogTitle">أحدث المنتجات</h2>
-            <p class="muted" id="productsCount"></p>
-          </div>
-          <div class="catalog-controls">
-            <div class="quick-filters" id="quickFilters">
-              <button type="button" class="chip active" data-filter="all" data-i18n="filterAll">الكل</button>
-              <button type="button" class="chip" data-filter="offer" data-i18n="filterOffers">تخفيضات</button>
-              <button type="button" class="chip" data-filter="bestseller" data-i18n="filterBest">الأكثر مبيعاً</button>
-            </div>
-            <select id="sortSelect" aria-label="ترتيب المنتجات">
-              <option value="featured" data-i18n="sortFeatured">المميزة</option>
-              <option value="price-asc" data-i18n="sortPriceAsc">الأقل سعراً</option>
-              <option value="price-desc" data-i18n="sortPriceDesc">الأعلى سعراً</option>
-              <option value="discount" data-i18n="sortDiscount">أكبر تخفيض</option>
-              <option value="rating" data-i18n="sortRating">الأعلى تقييماً</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="products-grid" id="productsGrid"></div>
-
-        <div class="empty-state hidden" id="emptyState">
-          <p data-i18n="noResults">لا توجد منتجات مطابقة لبحثك.</p>
-          <button type="button" class="btn btn-outline" id="resetFiltersBtn" data-i18n="resetFilters">عرض جميع المنتجات</button>
-        </div>
-      </div>
-    </section>
-
     <!-- قسم العروض والباقات -->
     <section class="offers-section" id="offersSection">
       <div class="container">
         <div class="section-head">
           <div>
-            <h2 data-i18n="offersTitle">🔥 عروض حصرية وباقات التوفير</h2>
+            <h2 data-i18n="offersTitle">عروض حصرية وباقات التوفير</h2>
             <p class="muted" data-i18n="offersSubtitle">اطلب أكثر ووفّر مع خصومات فورية على الكميات</p>
           </div>
         </div>
@@ -214,9 +207,9 @@
     <div class="container footer-grid">
       <div>
         <div class="brand footer-brand">
-          <span class="brand-logo" id="footerBrandLogo">DZ</span>
+          <span class="brand-logo" id="footerBrandLogo">CE</span>
           <span class="brand-text">
-            <strong id="footerBrandName">DZ Store</strong>
+            <strong id="footerBrandName">Chic &amp; Elegance</strong>
             <small data-i18n="tagline">تسوق بثقة • الدفع عند الاستلام</small>
           </span>
         </div>
@@ -239,29 +232,57 @@
         <ul class="footer-links">
           <li><a id="footerPhoneLink" href="tel:+213555000000" dir="ltr">+213 555 000 000</a></li>
           <li><a id="footerWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" data-i18n="whatsappSupport">خدمة واتساب</a></li>
-          <li><span id="footerEmail" dir="ltr">contact@dzstore.dz</span></li>
+          <li><span id="footerEmail" dir="ltr">contact@chic-elegance.dz</span></li>
           <li><span data-i18n="footerHours">يومياً: 09:00 - 21:00</span></li>
         </ul>
       </div>
     </div>
     <div class="container footer-bottom">
-      <p id="footerCopy">© 2026 DZ Store. جميع الحقوق محفوظة.</p>
-      <p class="muted" data-i18n="footerPayment">الدفع عند الاستلام • Anderson EcoTrack / Yalidine / ZR Express</p>
+      <p id="footerCopy">© 2026 Chic &amp; Elegance. جميع الحقوق محفوظة.</p>
+      <p class="muted" data-i18n="footerPayment">الدفع عند الاستلام • Anderson EcoTrack</p>
     </div>
   </footer>
 
-  <!-- نافذة تفاصيل المنتج + نموذج الطلب المباشر (COD) -->
+  <!-- شريط التنقل السفلي للموبايل (مطابق للصورة) -->
+  <nav class="mobile-bottom-nav" aria-label="التنقل السريع">
+    <a href="#top" class="bottom-nav-item active" aria-label="الرئيسية">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+        <path d="M12 3 3 10.2h2.2V20h5.4v-5.6h2.8V20h5.4v-9.8H21L12 3Z"></path>
+      </svg>
+    </a>
+    <button type="button" class="bottom-nav-item" id="mobileSearchNav" aria-label="بحث" onclick="document.getElementById('searchInput')?.focus(); window.scrollTo({top: 0, behavior: 'smooth'});">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-3.5-3.5"></path>
+      </svg>
+    </button>
+    <a href="#offersSection" class="bottom-nav-item" aria-label="العروض">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"></path>
+      </svg>
+    </a>
+    <button type="button" class="bottom-nav-item" aria-label="طلباتي" onclick="document.getElementById('ordersBtn')?.click();">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="8" r="4"></circle>
+        <path d="M4 20a8 8 0 0 1 16 0"></path>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- نافذة تفاصيل المنتج + نموذج الطلب المباشر (مطابقة للتصميم المرجعي) -->
   <div class="modal-backdrop hidden" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal modal-product">
       <button type="button" class="modal-close" id="closeProductModal" aria-label="إغلاق">×</button>
 
       <div class="product-modal-grid">
         <div class="product-gallery">
-          <div class="gallery-main">
-            <img id="modalMainImage" src="" alt="" />
-            <span class="discount-badge hidden" id="modalDiscountBadge"></span>
+          <div class="gallery-stage">
+            <div class="gallery-main">
+              <img id="modalMainImage" src="" alt="" />
+              <span class="discount-badge hidden" id="modalDiscountBadge"></span>
+            </div>
+            <div class="gallery-thumbs" id="modalThumbs"></div>
           </div>
-          <div class="gallery-thumbs" id="modalThumbs"></div>
           <div class="product-highlights" id="modalHighlights"></div>
         </div>
 
@@ -298,7 +319,7 @@
 
           <form class="cod-form" id="codOrderForm" novalidate>
             <div class="cod-form-head">
-              <strong data-i18n="quickOrderTitle">⚡ للطلب السريع، املأ الاستمارة أدناه</strong>
+              <strong data-i18n="quickOrderTitle">للطلب السريع، املأ الاستمارة أدناه</strong>
               <small data-i18n="quickOrderSub">الدفع عند الاستلام بعد فحص المنتج</small>
             </div>
 
@@ -356,7 +377,7 @@
                 <input type="number" id="orderQty" value="1" min="1" max="20" readonly aria-label="الكمية" />
                 <button type="button" id="qtyPlus" aria-label="زيادة">+</button>
               </div>
-              <span class="muted" id="orderNote" data-i18n="antiFakeNote">🛡️ يرجى إدخال رقم صحيح لتأكيد الطلب</span>
+              <span class="muted" id="orderNote" data-i18n="antiFakeNote">يرجى إدخال رقم صحيح لتأكيد الطلب</span>
             </div>
 
             <div class="order-summary">
@@ -489,7 +510,7 @@
 
   <!-- زر واتساب العائم -->
   <a id="floatingWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="floating-wa" aria-label="تواصل عبر واتساب">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1-.5-.1-1-.3-1.8-.7-3.1-1.3-5.1-4.5-5.3-4.7-.1-.2-1.2-1.6-1.2-3.1s.8-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.4-.1.7.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.3.7-.2l1.9.9c.3.1.5.2.5.4.1.2.1.9-.1 1.4Z"></path>
     </svg>
   </a>
@@ -530,9 +551,18 @@
 
         function syncRule() {
           const code = String(wilayaEl.value || "").padStart(2, "0");
+          const feeObj = window.SHIPPING_FEES?.[code];
           const wObj = (window.WILAYAS || []).find((w) => String(w.code).padStart(2, "0") === code);
-          if (homeLbl && wObj) homeLbl.textContent = `${Number(wObj.home || 0).toLocaleString("fr-DZ")} دج`;
-          if (deskLbl && wObj) deskLbl.textContent = `${Number(wObj.desk || 0).toLocaleString("fr-DZ")} دج`;
+
+          const homeVal = feeObj?.home ?? wObj?.home;
+          const deskVal = feeObj?.stop_desk ?? wObj?.stop_desk ?? wObj?.desk;
+
+          if (homeLbl && homeVal !== undefined) {
+            homeLbl.textContent = `${Number(homeVal || 0).toLocaleString("fr-DZ")} دج`;
+          }
+          if (deskLbl && deskVal !== undefined) {
+            deskLbl.textContent = `${Number(deskVal || 0).toLocaleString("fr-DZ")} دج`;
+          }
 
           const opt = communeEl.options[communeEl.selectedIndex];
           const supportsDesk = opt ? opt.dataset.stopdesk === "1" : true;
