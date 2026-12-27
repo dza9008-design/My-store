@@ -1011,6 +1011,19 @@
         };
       }
 
+      function normalizeCategories(raw) {
+        const list = Array.isArray(raw) ? raw : [];
+        return list
+          .map((c, idx) => {
+            if (!c || typeof c !== "object") return null;
+            const id = String(c.id || c.slug || `cat-${idx + 1}`).trim();
+            const ar = String(c.ar || c.name_ar || c.label || id).trim();
+            const fr = String(c.fr || c.name_fr || ar).trim();
+            return id ? { id, ar, fr } : null;
+          })
+          .filter(Boolean);
+      }
+
       function loadCarriers() {
         const saved = read(K.CARRIERS, []);
         if (!Array.isArray(saved) || !saved.length) return structuredClone(DEFAULT_CARRIERS);
@@ -1032,8 +1045,8 @@
 
       function loadCategories() {
         const saved = read(K.CATS, null);
-        if (Array.isArray(saved) && saved.length) return saved;
-        return structuredClone(window.CATEGORIES || []);
+        if (Array.isArray(saved) && saved.length) return normalizeCategories(saved);
+        return normalizeCategories(window.CATEGORIES || []);
       }
 
       const state = {
@@ -1099,6 +1112,32 @@
         copyText(url, "تم نسخ رابط طلب المنتج!");
       }
 
+      async function syncCategoriesFromD1() {
+        try {
+          const catRes = await d1Request("/api/categories", { method: "GET" });
+          const rawCats = Array.isArray(catRes?.categories) ? catRes.categories : (Array.isArray(catRes) ? catRes : null);
+          if (rawCats && rawCats.length) {
+            state.categories = normalizeCategories(rawCats);
+            save(K.CATS, state.categories);
+          }
+        } catch {}
+      }
+
+      async function syncCategoriesToD1(notifyOnError = true) {
+        try {
+          await d1Request("/api/categories", {
+            method: "PUT",
+            body: JSON.stringify({ categories: state.categories }),
+          });
+          return true;
+        } catch (err) {
+          if (notifyOnError && err.message !== "Unauthorized") {
+            toast("حُفظ محلياً فقط — تعذر مزامنة التصنيفات مع الخادم");
+          }
+          return false;
+        }
+      }
+
       async function syncFromD1(notify = false, silentAlert = false) {
         try {
           const prevIds = new Set(state.orders.map((o) => o.id));
@@ -1106,6 +1145,7 @@
             d1Request("/api/products?all=1", { method: "GET" }),
             d1Request("/api/orders", { method: "GET" }),
           ]);
+          await syncCategoriesFromD1();
           if (Array.isArray(prodRes.products)) {
             state.products = prodRes.products.map(normalizeD1Product);
             save(K.PRODS, state.products);
@@ -1425,6 +1465,7 @@
         $("sbOverlay").classList.add("hidden");
         renderCurrent();
         if (view === "orders" || view === "overview") syncFromD1(false);
+        else if (view === "categories") syncCategoriesFromD1().then(() => { applyBranding(); renderCategories(); });
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
@@ -1948,7 +1989,7 @@
       $("productsMobile").addEventListener("click", handleProductClick);
       $("copyProductsJsBtn").addEventListener("click", () => copyText(`window.PRODUCTS = ${JSON.stringify(state.products, null, 2)};`, "نُسخ كود PRODUCTS!"));
 
-      $("categoryForm").addEventListener("submit", (e) => {
+      $("categoryForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const ar = $("catAr").value.trim();
         if (!ar) return;
@@ -1961,16 +2002,18 @@
         $("categoryForm").reset();
         applyBranding();
         renderCategories();
-        toast("تمت إضافة التصنيف");
+        const synced = await syncCategoriesToD1(true);
+        toast(synced ? "تمت إضافة التصنيف ومزامنته" : "تمت إضافة التصنيف محلياً");
       });
-      $("categoriesList").addEventListener("click", (e) => {
+      $("categoriesList").addEventListener("click", async (e) => {
         const d = e.target.closest("[data-del-cat]");
         if (!d || !confirm("حذف هذا التصنيف؟")) return;
         state.categories.splice(Number(d.dataset.delCat), 1);
         save(K.CATS, state.categories);
         applyBranding();
         renderCategories();
-        toast("تم حذف التصنيف");
+        const synced = await syncCategoriesToD1(true);
+        toast(synced ? "تم حذف التصنيف ومزامنته" : "تم حذف التصنيف محلياً");
       });
       $("copyCategoriesJsBtn").addEventListener("click", () => copyText(`window.CATEGORIES = ${JSON.stringify(state.categories, null, 2)};`, "نُسخ كود CATEGORIES!"));
 
@@ -2078,7 +2121,7 @@
             const d = JSON.parse(r.result);
             if (Array.isArray(d.orders)) { state.orders = d.orders; save(K.ORDERS, d.orders); }
             if (Array.isArray(d.products)) { state.products = d.products; save(K.PRODS, d.products); }
-            if (Array.isArray(d.categories)) { state.categories = d.categories; save(K.CATS, d.categories); }
+            if (Array.isArray(d.categories)) { state.categories = normalizeCategories(d.categories); save(K.CATS, state.categories); syncCategoriesToD1(false); }
             if (Array.isArray(d.coupons)) { state.coupons = d.coupons; save(K.COUPONS, d.coupons); }
             if (Array.isArray(d.wilayas)) { state.wilayas = d.wilayas; save(K.WILAYAS, d.wilayas); }
             if (Array.isArray(d.carriers)) { state.carriers = d.carriers; save(K.CARRIERS, d.carriers); }
