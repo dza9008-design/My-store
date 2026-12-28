@@ -2,8 +2,13 @@ const enc = new TextEncoder();
 const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
 const SHIPPING_CACHE_KEY = "ecotrack_fees_v1";
 const CATEGORIES_CACHE_KEY = "store_categories_v1";
+const NO_STORE = { "Cache-Control": "no-store" };
+const BIG_IMAGES_MSG = { error: "حجم الصور كبير جداً، صغّرها ثم أعد المحاولة" };
 
 let shippingCache = { ts: 0, data: null };
+
+const toActive = (v) => ([false, 0, "0", "false", "off"].includes(v) ? 0 : 1);
+const tooBig = (json) => enc.encode(json).length > 1800000;
 
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -418,14 +423,14 @@ export default {
       if (path === "/api/categories") {
         if (request.method === "GET") {
           const categories = await readCategoriesFromD1(env);
-          return jsonRes({ ok: true, categories }, 200, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, categories }, 200, NO_STORE);
         }
         if (request.method === "PUT") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const body = await request.json().catch(() => ({}));
           const categories = normalizeCategoriesInput(body.categories ?? body);
           await writeCategoriesToD1(env, categories);
-          return jsonRes({ ok: true, categories }, 200, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, categories }, 200, NO_STORE);
         }
       }
 
@@ -475,7 +480,7 @@ export default {
 
       if (path === "/api/admin/session" && request.method === "GET") {
         const ok = await isAdminRequest(request, env);
-        return jsonRes({ authenticated: ok }, ok ? 200 : 401, { "Cache-Control": "no-store" });
+        return jsonRes({ authenticated: ok }, ok ? 200 : 401, NO_STORE);
       }
 
       if (path === "/api/admin/logout" && request.method === "POST") {
@@ -496,41 +501,45 @@ export default {
           if (includeAll && !(await isAdminRequest(request, env))) {
             return jsonRes({ error: "Unauthorized" }, 401);
           }
-          const stmt = includeAll
-            ? env.DB.prepare("SELECT * FROM products ORDER BY rowid DESC")
-            : env.DB.prepare("SELECT * FROM products WHERE is_active = 1 ORDER BY rowid DESC");
-          const { results } = await stmt.all();
+          const sql = includeAll
+            ? "SELECT * FROM products ORDER BY rowid DESC"
+            : "SELECT * FROM products WHERE COALESCE(is_active, 1) != 0 ORDER BY rowid DESC";
+          const { results } = await env.DB.prepare(sql).all();
           const products = (results || []).map((r) => ({
             ...r,
             oldPrice: Number(r.old_price ?? 0),
             is_active: Number(r.is_active ?? 1),
             images: parseJsonField(r.images_json, []),
           }));
-          return jsonRes({ products }, 200, { "Cache-Control": "no-store, max-age=0" });
+          return jsonRes({ products }, 200, NO_STORE);
         }
 
         if (request.method === "POST") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          const body = await request.json().catch(() => ({}));
-          const id = String(body.id || `prod-${Date.now()}`).trim();
-          const images = Array.isArray(body.images) ? body.images : [];
+          const body = await request.json().catch(() => null);
+          if (!body || !body.title) return jsonRes({ error: "اسم المنتج مطلوب" }, 400);
+          const id = String(body.id || `prod-${crypto.randomUUID()}`).trim();
+          const exists = await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(id).first();
+          if (exists) return jsonRes({ error: "هذا المنتج موجود مسبقاً", id }, 409);
+          const images = JSON.stringify(Array.isArray(body.images) ? body.images : []);
+          if (tooBig(images)) return jsonRes(BIG_IMAGES_MSG, 413);
           await env.DB.prepare(
             `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
             .bind(
               id,
-              String(body.title || id),
+              String(body.title),
               String(body.category || "bags"),
-              Number(body.price || 0),
-              Number(body.old_price ?? body.oldPrice ?? 0),
-              Number(body.stock || 0),
+              Number(body.price) || 0,
+              Number(body.old_price ?? body.oldPrice) || 0,
+              Number(body.stock) || 0,
               String(body.description || ""),
-              JSON.stringify(images),
-              Number(body.is_active ?? 1)
+              images,
+              toActive(body.is_active)
             )
             .run();
-          return jsonRes({ ok: true, id }, 201, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, id }, 201, NO_STORE);
         }
       }
 
@@ -539,34 +548,39 @@ export default {
         const id = decodeURIComponent(prodMatch[1]);
         if (request.method === "PUT") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          const body = await request.json().catch(() => ({}));
-          const images = Array.isArray(body.images) ? body.images : [];
-          const res = await env.DB.prepare(
+          const body = await request.json().catch(() => null);
+          if (!body) return jsonRes({ error: "بيانات غير صالحة" }, 400);
+          const old = await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
+          if (!old) return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
+          // الحقول غير المرسلة تحتفظ بقيمتها القديمة
+          const images = Array.isArray(body.images)
+            ? JSON.stringify(body.images)
+            : old.images_json || "[]";
+          if (tooBig(images)) return jsonRes(BIG_IMAGES_MSG, 413);
+          await env.DB.prepare(
             `UPDATE products
              SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?
              WHERE id = ?`
           )
             .bind(
-              String(body.title || id),
-              String(body.category || "bags"),
-              Number(body.price || 0),
-              Number(body.old_price ?? body.oldPrice ?? 0),
-              Number(body.stock || 0),
-              String(body.description || ""),
-              JSON.stringify(images),
-              Number(body.is_active ?? 1),
+              String(body.title || old.title),
+              String(body.category || old.category),
+              Number(body.price ?? old.price) || 0,
+              Number(body.old_price ?? body.oldPrice ?? old.old_price) || 0,
+              Number(body.stock ?? old.stock) || 0,
+              String(body.description ?? old.description ?? ""),
+              images,
+              toActive(body.is_active ?? old.is_active),
               id
             )
             .run();
-          const changes = Number(res?.meta?.changes ?? 0);
-          if (changes === 0) return jsonRes({ error: "Product not found", id }, 404, { "Cache-Control": "no-store" });
-          return jsonRes({ ok: true, id, changes }, 200, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, id }, 200, NO_STORE);
         }
         if (request.method === "DELETE") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const res = await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
-          const changes = Number(res?.meta?.changes ?? 0);
-          return jsonRes({ ok: true, id, deleted: changes > 0, changes }, 200, { "Cache-Control": "no-store" });
+          if (!res?.meta?.changes) return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
+          return jsonRes({ ok: true, id, deleted: true }, 200, NO_STORE);
         }
       }
 
@@ -579,7 +593,7 @@ export default {
             ...r,
             items: parseJsonField(r.items_json, []),
           }));
-          return jsonRes({ orders }, 200, { "Cache-Control": "no-store" });
+          return jsonRes({ orders }, 200, NO_STORE);
         }
 
         if (request.method === "POST") {
@@ -650,7 +664,7 @@ export default {
             created_at: createdAt,
           };
 
-          return jsonRes({ ok: true, id, order: createdOrder }, 201, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, id, order: createdOrder }, 201, NO_STORE);
         }
       }
 
@@ -686,7 +700,7 @@ export default {
       if (path === "/api/shipping/sync" && request.method === "GET") {
         if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
         const catalog = await getShippingCatalog(env, true);
-        return jsonRes({ ok: true, ...catalog }, 200, { "Cache-Control": "no-store" });
+        return jsonRes({ ok: true, ...catalog }, 200, NO_STORE);
       }
 
       // إرسال طلب مؤكد إلى Anderson EcoTrack
@@ -729,14 +743,14 @@ export default {
           .bind("Anderson Ecotrack", tracking, "تم الإرسال للتوصيل", order.id)
           .run();
 
-        return jsonRes({ ok: true, tracking, ecotrack: created }, 200, { "Cache-Control": "no-store" });
+        return jsonRes({ ok: true, tracking, ecotrack: created }, 200, NO_STORE);
       }
 
       if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
         return jsonRes(
           { error: "ASSETS binding missing", hint: "Check Workers & Pages asset binding or wrangler.toml" },
           500,
-          { "Cache-Control": "no-store" }
+          NO_STORE
         );
       }
       const assetRes = await env.ASSETS.fetch(request);
@@ -759,14 +773,11 @@ export default {
       }
       return assetRes;
     } catch (err) {
+      console.error(err);
       return jsonRes(
-        {
-          error: "Worker exception",
-          message: err && err.message ? err.message : String(err),
-          stack: err && err.stack ? String(err.stack).slice(0, 600) : "",
-        },
+        { error: "Worker exception", message: err && err.message ? err.message : String(err) },
         500,
-        { "Cache-Control": "no-store" }
+        NO_STORE
       );
     }
   },
