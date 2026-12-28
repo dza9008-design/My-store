@@ -82,7 +82,7 @@
 
   function getCategoryName(id) {
     const cat = (window.CATEGORIES || []).find((c) => c.id === id);
-    return cat ? cat[state.lang] : id;
+    return cat ? (cat[state.lang] || cat.ar || cat.fr || id) : id;
   }
 
   function findWilaya(code) {
@@ -169,6 +169,7 @@
       price: Number(r.price || 0),
       oldPrice: Number(r.old_price ?? r.oldPrice ?? 0),
       stock: Number(r.stock ?? 0),
+      is_active: Number(r.is_active ?? 1),
       rating: Number(r.rating || 4.9),
       reviewsCount: Number(r.reviewsCount || 0),
       bestseller: Boolean(r.bestseller),
@@ -181,13 +182,39 @@
     };
   }
 
+  async function loadCategoriesFromApi() {
+    try {
+      const res = await fetch(`/api/categories?_t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const rawCats = Array.isArray(data?.categories) ? data.categories : (Array.isArray(data) ? data : null);
+      if (rawCats && rawCats.length) {
+        window.CATEGORIES = rawCats
+          .map((c, idx) => {
+            if (!c || typeof c !== "object") return null;
+            const id = String(c.id || c.slug || `cat-${idx + 1}`).trim();
+            const ar = String(c.ar || c.name_ar || c.label || id).trim();
+            const fr = String(c.fr || c.name_fr || ar).trim();
+            return id ? { id, ar, fr } : null;
+          })
+          .filter(Boolean);
+        renderCategories();
+        renderProducts();
+      }
+    } catch {
+      // يبقي التصنيفات المحلية في حال تعذر الاتصال
+    }
+  }
+
   async function loadProductsFromApi() {
     try {
       const res = await fetch(`/api/products?_t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json().catch(() => ({}));
       const rows = Array.isArray(data.products) ? data.products : [];
-      state.products = rows.map(normalizeApiProduct);
+      state.products = rows
+        .filter((r) => Number(r.is_active ?? 1) !== 0)
+        .map(normalizeApiProduct);
     } catch {
       state.products = [];
     } finally {
@@ -204,7 +231,6 @@
     const apiWilayas = Array.isArray(data.wilayas) ? data.wilayas : [];
     const apiCommunes = Array.isArray(data.communes) ? data.communes : [];
 
-    // تخزين القاموس المطبّع مباشرة لسهولة القراءة في index.html و app.js
     const normalizedFees = {};
     Object.keys(fees).forEach((k) => {
       const code = String(k).replace(/\D/g, "").padStart(2, "0");
@@ -458,8 +484,8 @@
     $("categoriesList").innerHTML = (window.CATEGORIES || [])
       .map(
         (c) => `
-      <button type="button" class="cat-pill ${state.category === c.id ? "active" : ""}" data-cat="${c.id}">
-        ${escapeHtml(c[state.lang] || c.ar)}
+      <button type="button" class="cat-pill ${state.category === c.id ? "active" : ""}" data-cat="${escapeHtml(c.id)}">
+        ${escapeHtml(c[state.lang] || c.ar || c.fr || c.id)}
       </button>`
       )
       .join("");
@@ -494,23 +520,23 @@
       .map((p) => {
         const pct = getDiscountPct(p);
         return `
-        <article class="product-card" data-product-id="${p.id}">
-          <div class="product-media" data-open="${p.id}">
+        <article class="product-card" data-product-id="${escapeHtml(p.id)}">
+          <div class="product-media" data-open="${escapeHtml(p.id)}">
             <img src="${escapeHtml(p.images?.[0] || "")}" alt="${escapeHtml(p.title?.[state.lang] || "")}" loading="lazy" />
             ${pct > 0 ? `<span class="product-badge">-${pct}%</span>` : ""}
             ${p.bestseller ? `<span class="product-badge-best">${escapeHtml(t("bestseller"))}</span>` : ""}
           </div>
           <div class="product-body">
             <span class="product-cat">${escapeHtml(getCategoryName(p.category))}</span>
-            <h3 class="product-title" data-open="${p.id}">${escapeHtml(p.title?.[state.lang] || "")}</h3>
+            <h3 class="product-title" data-open="${escapeHtml(p.id)}">${escapeHtml(p.title?.[state.lang] || "")}</h3>
             <div class="product-rating"><span>★</span> ${Number(p.rating || 4.9).toFixed(1)} (${p.reviewsCount || 0})</div>
             <div class="product-price-row">
               <strong class="product-price">${escapeHtml(money(p.price))}</strong>
               ${p.oldPrice > p.price ? `<del class="product-old-price">${escapeHtml(money(p.oldPrice))}</del>` : ""}
             </div>
             <div class="product-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-open="${p.id}">${escapeHtml(t("orderNow"))}</button>
-              <button type="button" class="btn btn-outline btn-sm" data-quick-add="${p.id}" aria-label="${escapeHtml(t("addToCart"))}">+</button>
+              <button type="button" class="btn btn-primary btn-sm" data-open="${escapeHtml(p.id)}">${escapeHtml(t("orderNow"))}</button>
+              <button type="button" class="btn btn-outline btn-sm" data-quick-add="${escapeHtml(p.id)}" aria-label="${escapeHtml(t("addToCart"))}">+</button>
             </div>
           </div>
         </article>`;
@@ -528,7 +554,7 @@
           ? state.lang === "ar" ? bestBundle.labelAr : bestBundle.labelFr
           : `-${getDiscountPct(p)}%`;
         return `
-        <article class="offer-card" data-open="${p.id}">
+        <article class="offer-card" data-open="${escapeHtml(p.id)}">
           <div class="offer-media">
             <img src="${escapeHtml(p.images?.[0] || "")}" alt="${escapeHtml(p.title?.[state.lang] || "")}" loading="lazy" />
           </div>
@@ -646,7 +672,7 @@
       $("modalColors").innerHTML = p.colors
         .map(
           (c) => `
-        <button type="button" class="color-swatch ${color && color.id === c.id ? "active" : ""}" data-color="${c.id}">
+        <button type="button" class="color-swatch ${color && color.id === c.id ? "active" : ""}" data-color="${escapeHtml(c.id)}">
           <i style="background:${escapeHtml(c.hex)}"></i>${escapeHtml(c[state.lang] || c.ar)}
         </button>`
         )
@@ -1276,6 +1302,7 @@
   initPixels();
   applyLanguage();
   bindEvents();
+  loadCategoriesFromApi();
   loadProductsFromApi();
   syncShippingFromApi(true);
 })();
