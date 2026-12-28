@@ -532,6 +532,7 @@
             <div class="card-head">
               <h2>📦 المنتجات والمخزون</h2>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-info btn-sm" id="syncProductsBtn">🔄 تحديث</button>
                 <button type="button" class="btn btn-outline btn-sm" id="copyProductsJsBtn">📋 نسخ data.js</button>
                 <a href="product-editor.html" class="btn btn-primary btn-sm">+ إضافة منتج</a>
               </div>
@@ -858,6 +859,7 @@
       const K = {
         ORDERS: "dzstore_orders",
         PRODS: "dzstore_admin_products",
+        DELETED_PRODS: "dzstore_deleted_product_ids",
         CATS: "dzstore_admin_categories",
         COUPONS: "dzstore_admin_coupons",
         WILAYAS: "dzstore_admin_wilayas",
@@ -887,7 +889,13 @@
 
       let memoryToken = "";
       let pollTimer = null;
+      const pendingProductIds = new Set();
+      let deletedProductIds = new Set(read(K.DELETED_PRODS, []));
       try { memoryToken = sessionStorage.getItem(K.JWT) || ""; } catch {}
+
+      function persistDeletedIds() {
+        save(K.DELETED_PRODS, Array.from(deletedProductIds));
+      }
 
       function setToken(tok) {
         memoryToken = String(tok || "").trim();
@@ -906,9 +914,9 @@
         pollTimer = setInterval(() => {
           if (document.visibilityState !== "visible") return;
           if (!$("appShell") || $("appShell").classList.contains("hidden")) return;
-          if (state.view !== "orders" && state.view !== "overview") return;
+          if (state.view !== "orders" && state.view !== "overview" && state.view !== "products") return;
           syncFromD1(false, true);
-        }, 10000);
+        }, 12000);
       }
 
       function showAuthGate(errMsg = "") {
@@ -957,7 +965,7 @@
       }
 
       function normalizeD1Product(row) {
-        const existing = (window.PRODUCTS || []).find((x) => x.id === row.id) || {};
+        const existing = (window.PRODUCTS || []).find((x) => String(x.id) === String(row.id)) || {};
         const imgs = parseJsonSafe(row.images_json, existing.images || []);
         const titleText = row.title || existing.title?.ar || row.id;
         const descText = row.description || existing.description?.ar || "";
@@ -1054,7 +1062,7 @@
         orderTab: "all",
         selected: new Set(),
         orders: read(K.ORDERS, []),
-        products: read(K.PRODS, structuredClone(window.PRODUCTS || [])),
+        products: read(K.PRODS, structuredClone(window.PRODUCTS || [])).filter((p) => !deletedProductIds.has(String(p.id))),
         categories: loadCategories(),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
@@ -1083,7 +1091,7 @@
       let toastT;
       function toast(msg) {
         const el = $("toast"); el.textContent = msg; el.classList.remove("hidden");
-        clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 2600);
+        clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 2800);
       }
       function copyText(txt, msg = "تم النسخ!") {
         navigator.clipboard?.writeText(txt).then(() => toast(msg)).catch(() => alert(txt));
@@ -1147,7 +1155,12 @@
           ]);
           await syncCategoriesFromD1();
           if (Array.isArray(prodRes.products)) {
-            state.products = prodRes.products.map(normalizeD1Product);
+            const localMap = new Map(state.products.map((p) => [String(p.id), p]));
+            const nextProds = prodRes.products
+              .map(normalizeD1Product)
+              .filter((p) => !deletedProductIds.has(String(p.id)))
+              .map((p) => (pendingProductIds.has(String(p.id)) && localMap.has(String(p.id)) ? localMap.get(String(p.id)) : p));
+            state.products = nextProds;
             save(K.PRODS, state.products);
           }
           if (Array.isArray(ordRes.orders)) {
@@ -1158,7 +1171,7 @@
             if (newArrivals > 0) toast(`🔔 وصل طلب جديد (${newArrivals})`);
           }
           renderCurrent();
-          if (notify) toast(`تم التحديث: ${state.orders.length} طلب`);
+          if (notify) toast(`تم التحديث: ${state.products.length} منتج، ${state.orders.length} طلب`);
         } catch {}
       }
 
@@ -1227,7 +1240,7 @@
       }
 
       async function deleteProductFromD1(id) {
-        await d1Request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+        return await d1Request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" });
       }
 
       async function createOrderInD1(order) {
@@ -1464,7 +1477,7 @@
         $("sidebar").classList.remove("open");
         $("sbOverlay").classList.add("hidden");
         renderCurrent();
-        if (view === "orders" || view === "overview") syncFromD1(false);
+        if (view === "orders" || view === "overview" || view === "products") syncFromD1(false);
         else if (view === "categories") syncCategoriesFromD1().then(() => { applyBranding(); renderCategories(); });
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -1648,31 +1661,33 @@
         $("productsTbody").innerHTML = state.products.map((p) => {
           const cat = state.categories.find((c) => c.id === p.category)?.ar || (window.CATEGORIES || []).find((c) => c.id === p.category)?.ar || p.category;
           const b = p.stock <= 0 ? `<span class="badge b-red">نفد</span>` : p.stock <= 8 ? `<span class="badge b-amber">محدود</span>` : `<span class="badge b-green">متوفر</span>`;
+          const busy = pendingProductIds.has(String(p.id));
           return `<tr>
             <td><div style="display:flex;align-items:center;gap:10px"><img class="thumb" src="${esc(p.images?.[0] || "")}" alt="" /><strong>${esc(p.title?.ar)}</strong></div></td>
             <td>${esc(cat)}</td>
             <td><strong>${money(p.price)}</strong></td>
             <td class="muted">${p.oldPrice > p.price ? `<del>${money(p.oldPrice)}</del>` : "—"}</td>
-            <td><div style="display:inline-flex;align-items:center;gap:6px"><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="-1">−</button><strong>${p.stock}</strong><button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button></div></td>
+            <td><div style="display:inline-flex;align-items:center;gap:6px"><button class="btn btn-outline btn-sm" ${busy ? "disabled" : ""} data-stk="${esc(p.id)}" data-d="-1">−</button><strong>${p.stock}</strong><button class="btn btn-outline btn-sm" ${busy ? "disabled" : ""} data-stk="${esc(p.id)}" data-d="1">+</button></div></td>
             <td>${b}</td>
-            <td><a class="btn btn-outline btn-sm" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a> <button class="btn btn-info btn-sm" data-share-p="${esc(p.id)}" data-title="${esc(p.title?.ar || "")}">مشاركة</button> <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button></td>
+            <td><a class="btn btn-outline btn-sm" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a> <button class="btn btn-info btn-sm" data-share-p="${esc(p.id)}" data-title="${esc(p.title?.ar || "")}">مشاركة</button> <button class="btn btn-bad btn-sm" ${busy ? "disabled" : ""} data-del-p="${esc(p.id)}">حذف</button></td>
           </tr>`;
         }).join("");
 
         $("productsMobile").innerHTML = state.products.map((p) => {
           const b = p.stock <= 0 ? `<span class="badge b-red">نفد</span>` : p.stock <= 8 ? `<span class="badge b-amber">محدود (${p.stock})</span>` : `<span class="badge b-green">متوفر (${p.stock})</span>`;
+          const busy = pendingProductIds.has(String(p.id));
           return `<div class="m-card">
             <div style="display:flex;gap:10px;align-items:center">
               <img class="thumb" style="width:54px;height:54px" src="${esc(p.images?.[0] || "")}" alt="" />
               <div style="flex:1;min-width:0"><strong style="display:block">${esc(p.title?.ar)}</strong><span style="color:var(--primary-dark);font-weight:800">${money(p.price)}</span> ${b}</div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="-1">−</button>
+              <button class="btn btn-outline btn-sm" ${busy ? "disabled" : ""} data-stk="${esc(p.id)}" data-d="-1">−</button>
               <span class="muted">المخزون: <strong>${p.stock}</strong></span>
-              <button class="btn btn-outline btn-sm" data-stk="${esc(p.id)}" data-d="1">+</button>
+              <button class="btn btn-outline btn-sm" ${busy ? "disabled" : ""} data-stk="${esc(p.id)}" data-d="1">+</button>
               <a class="btn btn-outline btn-sm" style="margin-inline-start:auto" href="product-editor.html?id=${encodeURIComponent(p.id)}">تعديل</a>
               <button class="btn btn-info btn-sm" data-share-p="${esc(p.id)}" data-title="${esc(p.title?.ar || "")}">مشاركة</button>
-              <button class="btn btn-bad btn-sm" data-del-p="${esc(p.id)}">حذف</button>
+              <button class="btn btn-bad btn-sm" ${busy ? "disabled" : ""} data-del-p="${esc(p.id)}">حذف</button>
             </div>
           </div>`;
         }).join("");
@@ -1871,27 +1886,62 @@
         }
       }
 
-      function handleProductClick(e) {
+      async function handleProductClick(e) {
         const sh = e.target.closest("[data-share-p]");
         if (sh) { shareOrCopyProduct(sh.dataset.shareP, sh.dataset.title || ""); return; }
         const stk = e.target.closest("[data-stk]");
         if (stk) {
-          const p = state.products.find((x) => x.id === stk.dataset.stk);
-          if (p) {
-            p.stock = Math.max(0, p.stock + Number(stk.dataset.d));
+          const id = String(stk.dataset.stk);
+          const p = state.products.find((x) => String(x.id) === id);
+          if (!p || pendingProductIds.has(id)) return;
+          const prevStock = p.stock;
+          p.stock = Math.max(0, p.stock + Number(stk.dataset.d));
+          pendingProductIds.add(id);
+          save(K.PRODS, state.products);
+          renderProducts();
+          try {
+            await syncProductToD1(p);
+            toast("تم تحديث المخزون");
+          } catch (err) {
+            p.stock = prevStock;
             save(K.PRODS, state.products);
-            syncProductToD1(p).catch(() => {});
             renderProducts();
+            if (err.message !== "Unauthorized") toast(`فشل تحديث المخزون: ${err.message}`);
+          } finally {
+            pendingProductIds.delete(id);
           }
           return;
         }
         const del = e.target.closest("[data-del-p]");
-        if (del && confirm("حذف المنتج؟")) {
-          const id = del.dataset.delP;
-          state.products = state.products.filter((x) => x.id !== id);
+        if (del && confirm("حذف المنتج نهائياً من المتجر وقاعدة البيانات؟")) {
+          const id = String(del.dataset.delP);
+          if (pendingProductIds.has(id)) return;
+          const backupList = state.products.slice();
+          pendingProductIds.add(id);
+          deletedProductIds.add(id);
+          persistDeletedIds();
+          state.products = state.products.filter((x) => String(x.id) !== id);
           save(K.PRODS, state.products);
-          deleteProductFromD1(id).catch(() => {});
-          renderCurrent();
+          applyBranding();
+          renderProducts();
+          try {
+            const res = await deleteProductFromD1(id);
+            if (res && res.deleted === false) {
+              toast("تنبيه: لم يُعثر على المنتج في D1، تم إزالته محلياً");
+            } else {
+              toast("تم حذف المنتج نهائياً");
+            }
+          } catch (err) {
+            deletedProductIds.delete(id);
+            persistDeletedIds();
+            state.products = backupList;
+            save(K.PRODS, state.products);
+            applyBranding();
+            renderProducts();
+            if (err.message !== "Unauthorized") toast(`فشل الحذف: ${err.message}`);
+          } finally {
+            pendingProductIds.delete(id);
+          }
         }
       }
 
@@ -1924,6 +1974,7 @@
       $("copyAdminStoreLinkBtn").addEventListener("click", () => copyText(getStoreUrl(), "تم نسخ رابط المتجر!"));
 
       $("refreshD1Top").addEventListener("click", () => syncFromD1(true));
+      $("syncProductsBtn").addEventListener("click", () => syncFromD1(true));
       $("syncOrdersBtn").addEventListener("click", () => syncFromD1(true));
       $("exportCsvTop").addEventListener("click", () => exportCsv(state.orders));
       $("exportCsvOrders").addEventListener("click", () => exportCsv(state.orders));
@@ -2094,7 +2145,7 @@
         state.settings.whatsapp = $("stWa").value.trim().replace(/\D/g, "");
         state.settings.email = $("stEmail").value.trim();
         state.settings.freeShippingThreshold = Number($("stFree").value) || 0;
-        state.settings.orderCooldownSeconds = Number($("stCooldown").value) || 20;
+        state.settings.orderCooldownSeconds = Number($("stCooldown").value) || 0;
         state.settings.primaryColor = $("stColor").value;
         state.settings.heroImage = $("stHero").value.trim();
         state.settings.announcementAr = $("stAnn").value.trim();
@@ -2120,7 +2171,12 @@
           try {
             const d = JSON.parse(r.result);
             if (Array.isArray(d.orders)) { state.orders = d.orders; save(K.ORDERS, d.orders); }
-            if (Array.isArray(d.products)) { state.products = d.products; save(K.PRODS, d.products); }
+            if (Array.isArray(d.products)) {
+              deletedProductIds.clear();
+              persistDeletedIds();
+              state.products = d.products;
+              save(K.PRODS, d.products);
+            }
             if (Array.isArray(d.categories)) { state.categories = normalizeCategories(d.categories); save(K.CATS, state.categories); syncCategoriesToD1(false); }
             if (Array.isArray(d.coupons)) { state.coupons = d.coupons; save(K.COUPONS, d.coupons); }
             if (Array.isArray(d.wilayas)) { state.wilayas = d.wilayas; save(K.WILAYAS, d.wilayas); }
