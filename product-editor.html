@@ -519,7 +519,7 @@
 
   <script src="data.js"></script>
   <script>
-    (() => {
+    (async () => {
       "use strict";
       const PRODS_KEY = "dzstore_admin_products";
       const $ = (id) => document.getElementById(id);
@@ -527,12 +527,35 @@
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
       const slugify = (s) => String(s || "").toLowerCase().trim().replace(/[^\w\u0600-\u06FF\s-]/g, "").replace(/\s+/g, "-").slice(0, 60);
 
-      let products = [];
-      try { products = JSON.parse(localStorage.getItem(PRODS_KEY) || "null") || structuredClone(window.PRODUCTS || []); }
-      catch { products = structuredClone(window.PRODUCTS || []); }
-
       const editId = new URLSearchParams(location.search).get("id");
-      const existing = editId ? products.find((p) => p.id === editId) : null;
+      const newId = `p${Date.now()}`;
+      const token = (() => { try { return sessionStorage.getItem("ce_admin_jwt_session") || ""; } catch { return ""; } })();
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+      let existing = null;
+      let loadError = "";
+
+      // تحميل المنتج والتصنيفات من قاعدة البيانات
+      try {
+        const catRes = await fetch(`/api/categories?_t=${Date.now()}`, { cache: "no-store" });
+        const cats = (await catRes.json()).categories;
+        if (Array.isArray(cats) && cats.length) window.CATEGORIES = cats;
+      } catch {}
+      if (editId) {
+        try {
+          const res = await fetch(`/api/products?all=1&_t=${Date.now()}`, { headers: authHeaders, credentials: "include", cache: "no-store" });
+          if (res.status === 401) { location.href = "admin.html"; return; }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const row = ((await res.json()).products || []).find((p) => String(p.id) === editId);
+          if (!row) throw new Error("المنتج غير موجود");
+          existing = {
+            ...row,
+            title: { ar: row.title || "", fr: row.titleFr || row.title || "" },
+            description: { ar: row.description || "", fr: row.descriptionFr || row.description || "" },
+            oldPrice: Number(row.old_price || 0),
+            status: Number(row.is_active) === 0 ? "draft" : (row.status === "out" ? "out" : "active"),
+          };
+        } catch (err) { loadError = `تعذر تحميل المنتج: ${err.message}`; }
+      }
 
       const state = {
         type: existing?.type || "physical",
@@ -713,7 +736,7 @@
       function buildProductObject() {
         const titleAr = $("titleAr").value.trim();
         if (!titleAr) { toast("يرجى إدخال اسم المنتج بالعربية"); $("titleAr").focus(); return null; }
-        const id = existing?.id || `p${Date.now()}`;
+        const id = existing?.id || newId;
         return {
           id,
           type: state.type,
@@ -760,58 +783,54 @@
         };
       }
 
+      let saving = false;
       async function saveProduct() {
+        if (saving) return;
+        if (loadError) return toast(loadError);
         const obj = buildProductObject();
         if (!obj) return;
 
+        const { id, title, category, price, oldPrice, stock, description, images, ...extra } = obj;
+        extra.titleFr = title.fr;
+        extra.descriptionFr = description.fr;
+        const hasOffers = extra.bundles.length > 1 || extra.bundles.some((b) => b.freeShip);
+        extra.bundles = hasOffers ? extra.bundles.map((b) => (Number(b.qty) === 1 ? { ...b, price } : b)) : [];
+
         const payload = {
-          id: obj.id,
-          title: obj.title?.ar || obj.id,
-          category: obj.category || "bags",
-          price: Number(obj.price || 0),
-          old_price: Number(obj.oldPrice || 0),
-          stock: Number(obj.stock || 0),
-          description: obj.description?.ar || obj.shortDesc || "",
-          images: Array.isArray(obj.images) ? obj.images : [],
+          id,
+          title: title.ar,
+          category: category || "bags",
+          price,
+          old_price: oldPrice,
+          stock,
+          description: description.ar || obj.shortDesc || "",
+          images,
           is_active: obj.status === "draft" ? 0 : 1,
+          extra,
         };
 
-        const token = localStorage.getItem("ce_admin_token") || "";
-        const headers = { "Content-Type": "application/json" };
-        if (token) headers.Authorization = `Bearer ${token}`;
-
-        const endpoint = existing
-          ? `/api/products/${encodeURIComponent(obj.id)}`
-          : "/api/products";
-        const method = existing ? "PUT" : "POST";
-
+        const buttons = [$("saveTopBtn"), $("saveBottomBtn")];
+        saving = true;
+        buttons.forEach((b) => (b.disabled = true));
+        toast("⏳ جارٍ الحفظ...");
         try {
-          const res = await fetch(endpoint, {
-            method,
-            headers,
+          const res = await fetch(existing ? `/api/products/${encodeURIComponent(id)}` : "/api/products", {
+            method: existing ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders },
             credentials: "include",
             body: JSON.stringify(payload),
           });
-
           if (!res.ok) {
-            const errText = await res.text().catch(() => "");
-            toast(`❌ فشل الحفظ في D1 (${res.status})`);
-            console.error("D1 save error:", res.status, errText);
-            return;
+            const data = await res.json().catch(() => ({}));
+            throw new Error(res.status === 401 ? "انتهت الجلسة، سجّل الدخول من لوحة التحكم في تبويب آخر" : data.message || data.error || `HTTP ${res.status}`);
           }
+          toast("✅ تم حفظ المنتج بنجاح!");
+          setTimeout(() => { location.href = "admin.html"; }, 900);
         } catch (err) {
-          toast("❌ تعذر الاتصال بالخادم لحفظ المنتج");
-          console.error("Network save error:", err);
-          return;
+          saving = false;
+          buttons.forEach((b) => (b.disabled = false));
+          toast(`❌ فشل الحفظ: ${err.message}`);
         }
-
-        const idx = products.findIndex((p) => p.id === obj.id);
-        if (idx >= 0) products[idx] = obj;
-        else products.unshift(obj);
-        localStorage.setItem(PRODS_KEY, JSON.stringify(products));
-
-        toast("✅ تم حفظ المنتج في D1 بنجاح!");
-        setTimeout(() => { location.href = "admin.html"; }, 900);
       }
 
       // ===== الأحداث =====
@@ -840,12 +859,34 @@
         const v = $("imgUrlInput").value.trim(); if (!v) return;
         state.images.push(v); $("imgUrlInput").value = ""; renderMedia();
       });
-      $("imgFileInput").addEventListener("change", (e) => {
-        [...(e.target.files || [])].forEach((f) => {
-          const r = new FileReader();
-          r.onload = () => { state.images.push(r.result); renderMedia(); };
-          r.readAsDataURL(f);
+      // تصغير الصور قبل الحفظ
+      function compressImage(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            resolve(canvas.toDataURL("image/jpeg", 0.75));
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+          img.src = url;
         });
+      }
+      $("imgFileInput").addEventListener("change", async (e) => {
+        const files = [...(e.target.files || [])];
+        for (const f of files) {
+          try { state.images.push(await compressImage(f)); renderMedia(); }
+          catch { toast("تعذرت قراءة إحدى الصور"); }
+        }
+        e.target.value = "";
       });
       $("mediaGrid").addEventListener("click", (e) => {
         const m = e.target.closest("[data-img-main]");
@@ -923,6 +964,12 @@
         const obj = buildProductObject(); if (!obj) return;
         navigator.clipboard?.writeText(JSON.stringify(obj, null, 2) + ",").then(() => toast("نُسخ كود المنتج! الصقه داخل window.PRODUCTS في data.js"));
       });
+
+      if (state.colors.length || state.sizes.length || state.variants.length) {
+        $("enableVariants").checked = true;
+        $("variantsBody").classList.remove("hidden");
+      }
+      if (loadError) toast(loadError);
 
       setTypeUI(); renderHighlights(); renderMedia(); renderColors(); renderSizes(); renderMatrix(); renderBundles(); renderReviews(); updateCalculations();
     })();
