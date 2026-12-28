@@ -502,9 +502,11 @@ export default {
           const { results } = await stmt.all();
           const products = (results || []).map((r) => ({
             ...r,
+            oldPrice: Number(r.old_price ?? 0),
+            is_active: Number(r.is_active ?? 1),
             images: parseJsonField(r.images_json, []),
           }));
-          return jsonRes({ products }, 200, { "Cache-Control": "no-store" });
+          return jsonRes({ products }, 200, { "Cache-Control": "no-store, max-age=0" });
         }
 
         if (request.method === "POST") {
@@ -521,7 +523,7 @@ export default {
               String(body.title || id),
               String(body.category || "bags"),
               Number(body.price || 0),
-              Number(body.old_price || 0),
+              Number(body.old_price ?? body.oldPrice ?? 0),
               Number(body.stock || 0),
               String(body.description || ""),
               JSON.stringify(images),
@@ -548,7 +550,7 @@ export default {
               String(body.title || id),
               String(body.category || "bags"),
               Number(body.price || 0),
-              Number(body.old_price || 0),
+              Number(body.old_price ?? body.oldPrice ?? 0),
               Number(body.stock || 0),
               String(body.description || ""),
               JSON.stringify(images),
@@ -738,7 +740,15 @@ export default {
         );
       }
       const assetRes = await env.ASSETS.fetch(request);
-      if (path === "/admin.html" || path === "/admin" || path.startsWith("/admin/")) {
+      if (
+        path === "/" ||
+        path === "/index.html" ||
+        path === "/app.js" ||
+        path === "/data.js" ||
+        path === "/admin.html" ||
+        path === "/admin" ||
+        path.startsWith("/admin/")
+      ) {
         const headers = new Headers(assetRes.headers);
         headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
         return new Response(assetRes.body, {
