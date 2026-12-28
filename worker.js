@@ -408,6 +408,17 @@ async function getShippingCatalog(env, force = false) {
   return data;
 }
 
+let extraColumnReady = false;
+async function ensureExtraColumn(env) {
+  if (extraColumnReady) return;
+  try {
+    await env.DB.prepare("ALTER TABLE products ADD COLUMN extra_json TEXT").run();
+  } catch (e) {
+    if (!/duplicate column/i.test(String(e.message))) throw e;
+  }
+  extraColumnReady = true;
+}
+
 export default {
   async fetch(request, env) {
     try {
@@ -505,13 +516,19 @@ export default {
             ? "SELECT * FROM products ORDER BY rowid DESC"
             : "SELECT * FROM products WHERE COALESCE(is_active, 1) != 0 ORDER BY rowid DESC";
           const { results } = await env.DB.prepare(sql).all();
-          const products = (results || []).map((r) => ({
+          const products = (results || []).map(({ extra_json, ...r }) => ({
+            ...parseJsonField(extra_json, {}),
             ...r,
             oldPrice: Number(r.old_price ?? 0),
             is_active: Number(r.is_active ?? 1),
             images: parseJsonField(r.images_json, []),
           }));
-          return jsonRes({ products }, 200, NO_STORE);
+          const json = JSON.stringify({ products });
+          const hash = await crypto.subtle.digest("SHA-1", enc.encode(json));
+          const etag = `"${b64UrlEncode(new Uint8Array(hash))}"`;
+          const headers = { "Content-Type": "application/json; charset=utf-8", ETag: etag, ...NO_STORE };
+          if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+          return new Response(json, { headers });
         }
 
         if (request.method === "POST") {
@@ -522,10 +539,12 @@ export default {
           const exists = await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(id).first();
           if (exists) return jsonRes({ error: "هذا المنتج موجود مسبقاً", id }, 409);
           const images = JSON.stringify(Array.isArray(body.images) ? body.images : []);
-          if (tooBig(images)) return jsonRes(BIG_IMAGES_MSG, 413);
+          const extra = JSON.stringify(body.extra || {});
+          if (tooBig(images + extra)) return jsonRes(BIG_IMAGES_MSG, 413);
+          await ensureExtraColumn(env);
           await env.DB.prepare(
-            `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active, extra_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
             .bind(
               id,
@@ -536,7 +555,8 @@ export default {
               Number(body.stock) || 0,
               String(body.description || ""),
               images,
-              toActive(body.is_active)
+              toActive(body.is_active),
+              extra
             )
             .run();
           return jsonRes({ ok: true, id }, 201, NO_STORE);
@@ -556,10 +576,12 @@ export default {
           const images = Array.isArray(body.images)
             ? JSON.stringify(body.images)
             : old.images_json || "[]";
-          if (tooBig(images)) return jsonRes(BIG_IMAGES_MSG, 413);
+          await ensureExtraColumn(env);
+          const extra = body.extra ? JSON.stringify(body.extra) : old.extra_json || "{}";
+          if (tooBig(images + extra)) return jsonRes(BIG_IMAGES_MSG, 413);
           await env.DB.prepare(
             `UPDATE products
-             SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?
+             SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?, extra_json = ?
              WHERE id = ?`
           )
             .bind(
@@ -571,6 +593,7 @@ export default {
               String(body.description ?? old.description ?? ""),
               images,
               toActive(body.is_active ?? old.is_active),
+              extra,
               id
             )
             .run();
