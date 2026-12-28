@@ -160,11 +160,11 @@
       category: String(r.category || "bags"),
       title: {
         ar: typeof r.title === "object" && r.title?.ar ? r.title.ar : titleStr,
-        fr: typeof r.title === "object" && r.title?.fr ? r.title.fr : titleStr,
+        fr: (typeof r.title === "object" && r.title?.fr) || r.titleFr || titleStr,
       },
       description: {
         ar: typeof r.description === "object" && r.description?.ar ? r.description.ar : descStr,
-        fr: typeof r.description === "object" && r.description?.fr ? r.description.fr : descStr,
+        fr: (typeof r.description === "object" && r.description?.fr) || r.descriptionFr || descStr,
       },
       price: Number(r.price || 0),
       oldPrice: Number(r.old_price ?? r.oldPrice ?? 0),
@@ -206,23 +206,54 @@
     }
   }
 
+  let productsEtag = "";
+  let productsSeq = 0;
   async function loadProductsFromApi() {
+    const seq = ++productsSeq;
+    let changed = false;
     try {
-      const res = await fetch(`/api/products?_t=${Date.now()}`, { cache: "no-store" });
+      const res = await fetch(`/api/products?_t=${Date.now()}`, {
+        cache: "no-store",
+        headers: productsEtag ? { "If-None-Match": productsEtag } : {},
+      });
+      if (res.status === 304) return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json().catch(() => ({}));
-      const rows = Array.isArray(data.products) ? data.products : [];
-      state.products = rows
+      const data = await res.json();
+      if (seq !== productsSeq || !Array.isArray(data.products)) return;
+      productsEtag = res.headers.get("ETag") || "";
+      state.products = data.products
         .filter((r) => Number(r.is_active ?? 1) !== 0)
         .map(normalizeApiProduct);
+      changed = true;
+      // حذف المنتجات المحذوفة من السلة
+      const ids = new Set(state.products.map((p) => p.id));
+      const kept = state.cart.filter((i) => ids.has(i.id));
+      if (kept.length !== state.cart.length) {
+        state.cart = kept;
+        saveJSON(KEYS.CART, state.cart);
+        updateCartUI();
+      }
     } catch {
-      state.products = [];
+      // عند انقطاع الشبكة تبقى المنتجات المعروضة كما هي
     } finally {
-      state.productsLoaded = true;
-      window.PRODUCTS = state.products;
-      renderProducts();
-      renderOffers();
+      if (changed || !state.productsLoaded) {
+        state.productsLoaded = true;
+        window.PRODUCTS = state.products;
+        renderProducts();
+        renderOffers();
+      }
     }
+  }
+
+  function startLiveSync() {
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      loadProductsFromApi();
+      loadCategoriesFromApi();
+    };
+    setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", (e) => { if (e.persisted) refresh(); });
   }
 
   function applyShippingCatalog(data) {
@@ -1305,4 +1336,5 @@
   loadCategoriesFromApi();
   loadProductsFromApi();
   syncShippingFromApi(true);
+  startLiveSync();
 })();
