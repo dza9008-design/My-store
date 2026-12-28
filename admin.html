@@ -1155,12 +1155,9 @@
           ]);
           await syncCategoriesFromD1();
           if (Array.isArray(prodRes.products)) {
-            const localMap = new Map(state.products.map((p) => [String(p.id), p]));
-            const nextProds = prodRes.products
-              .map(normalizeD1Product)
-              .filter((p) => !deletedProductIds.has(String(p.id)))
-              .map((p) => (pendingProductIds.has(String(p.id)) && localMap.has(String(p.id)) ? localMap.get(String(p.id)) : p));
-            state.products = nextProds;
+            deletedProductIds.clear();
+            persistDeletedIds();
+            state.products = prodRes.products.map(normalizeD1Product);
             save(K.PRODS, state.products);
           }
           if (Array.isArray(ordRes.orders)) {
@@ -1916,31 +1913,21 @@
         if (del && confirm("حذف المنتج نهائياً من المتجر وقاعدة البيانات؟")) {
           const id = String(del.dataset.delP);
           if (pendingProductIds.has(id)) return;
-          const backupList = state.products.slice();
           pendingProductIds.add(id);
-          deletedProductIds.add(id);
-          persistDeletedIds();
-          state.products = state.products.filter((x) => String(x.id) !== id);
-          save(K.PRODS, state.products);
-          applyBranding();
           renderProducts();
           try {
             const res = await deleteProductFromD1(id);
             if (res && res.deleted === false) {
-              toast("تنبيه: لم يُعثر على المنتج في D1، تم إزالته محلياً");
+              toast("تنبيه: لم يُعثر على المنتج في D1");
             } else {
               toast("تم حذف المنتج نهائياً");
             }
+            await syncFromD1(false);
           } catch (err) {
-            deletedProductIds.delete(id);
-            persistDeletedIds();
-            state.products = backupList;
-            save(K.PRODS, state.products);
-            applyBranding();
-            renderProducts();
             if (err.message !== "Unauthorized") toast(`فشل الحذف: ${err.message}`);
           } finally {
             pendingProductIds.delete(id);
+            renderProducts();
           }
         }
       }
