@@ -1,6 +1,7 @@
 const enc = new TextEncoder();
 const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
 const SHIPPING_CACHE_KEY = "ecotrack_fees_v1";
+const CATEGORIES_CACHE_KEY = "store_categories_v1";
 
 let shippingCache = { ts: 0, data: null };
 
@@ -111,6 +112,57 @@ function parseJsonField(val, fallback) {
     }
   }
   return fallback;
+}
+
+function normalizeCategoriesInput(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  return list
+    .map((c, idx) => {
+      if (!c || typeof c !== "object") return null;
+      const id = String(c.id || c.slug || `cat-${idx + 1}`).trim();
+      const ar = String(c.ar || c.name_ar || c.label || id).trim();
+      const fr = String(c.fr || c.name_fr || ar).trim();
+      return id ? { id, ar, fr } : null;
+    })
+    .filter(Boolean);
+}
+
+async function ensureShippingCacheTable(env) {
+  if (!env.DB) return;
+  await env.DB.exec(
+    "CREATE TABLE IF NOT EXISTS shipping_cache (cache_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+  );
+}
+
+async function readCategoriesFromD1(env) {
+  if (!env.DB) return [];
+  try {
+    await ensureShippingCacheTable(env);
+    const row = await env.DB
+      .prepare("SELECT payload_json FROM shipping_cache WHERE cache_key = ?")
+      .bind(CATEGORIES_CACHE_KEY)
+      .first();
+    if (!row?.payload_json) return [];
+    return normalizeCategoriesInput(JSON.parse(row.payload_json));
+  } catch {
+    return [];
+  }
+}
+
+async function writeCategoriesToD1(env, categories) {
+  if (!env.DB) return;
+  await ensureShippingCacheTable(env);
+  const nowIso = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `INSERT INTO shipping_cache (cache_key, payload_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         updated_at = excluded.updated_at`
+    )
+    .bind(CATEGORIES_CACHE_KEY, JSON.stringify(categories), nowIso)
+    .run();
 }
 
 async function getEcotrackToken(env) {
@@ -255,13 +307,6 @@ function normalizeFeesMap(rawFees) {
   return map;
 }
 
-async function ensureShippingCacheTable(env) {
-  if (!env.DB) return;
-  await env.DB.exec(
-    "CREATE TABLE IF NOT EXISTS shipping_cache (cache_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
-  );
-}
-
 async function readD1ShippingFallback(env) {
   if (!env.DB) return null;
   try {
@@ -369,6 +414,21 @@ export default {
         return jsonRes(res || { ok: 1 });
       }
 
+      // التصنيفات (قراءة عامة + حفظ للمدير في D1)
+      if (path === "/api/categories") {
+        if (request.method === "GET") {
+          const categories = await readCategoriesFromD1(env);
+          return jsonRes({ ok: true, categories }, 200, { "Cache-Control": "no-store" });
+        }
+        if (request.method === "PUT") {
+          if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
+          const body = await request.json().catch(() => ({}));
+          const categories = normalizeCategoriesInput(body.categories ?? body);
+          await writeCategoriesToD1(env, categories);
+          return jsonRes({ ok: true, categories }, 200, { "Cache-Control": "no-store" });
+        }
+      }
+
       // بيانات التوصيل العامة اللحظية لصفحة الطلب
       if (path === "/api/shipping/public" && request.method === "GET") {
         const force = url.searchParams.get("refresh") === "1";
@@ -468,7 +528,7 @@ export default {
               Number(body.is_active ?? 1)
             )
             .run();
-          return jsonRes({ ok: true, id }, 201);
+          return jsonRes({ ok: true, id }, 201, { "Cache-Control": "no-store" });
         }
       }
 
@@ -479,7 +539,7 @@ export default {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const body = await request.json().catch(() => ({}));
           const images = Array.isArray(body.images) ? body.images : [];
-          await env.DB.prepare(
+          const res = await env.DB.prepare(
             `UPDATE products
              SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?
              WHERE id = ?`
@@ -496,12 +556,15 @@ export default {
               id
             )
             .run();
-          return jsonRes({ ok: true, id });
+          const changes = Number(res?.meta?.changes ?? 0);
+          if (changes === 0) return jsonRes({ error: "Product not found", id }, 404, { "Cache-Control": "no-store" });
+          return jsonRes({ ok: true, id, changes }, 200, { "Cache-Control": "no-store" });
         }
         if (request.method === "DELETE") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
-          return jsonRes({ ok: true, id });
+          const res = await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
+          const changes = Number(res?.meta?.changes ?? 0);
+          return jsonRes({ ok: true, id, deleted: changes > 0, changes }, 200, { "Cache-Control": "no-store" });
         }
       }
 
