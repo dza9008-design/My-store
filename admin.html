@@ -882,7 +882,10 @@
 
       const $ = (id) => document.getElementById(id);
       const read = (k, fb) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } };
-      const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+      const save = (k, v) => {
+        try { localStorage.setItem(k, JSON.stringify(v)); }
+        catch { try { localStorage.removeItem(k); } catch {} }
+      };
       const esc = (s) => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
       const normStatus = (s) => (!s || s.includes("جديد") || s === "pending") ? "جديد" : s;
@@ -1008,7 +1011,7 @@
             wilayaName,
             commune: row.commune || "",
           },
-          deliveryType: row.delivery_type || "home",
+          deliveryType: row.delivery_type === "stopdesk" ? "desk" : (row.delivery_type || "home"),
           coupon: row.coupon || "",
           items: Array.isArray(items) ? items : [],
           subtotal: Number(row.subtotal ?? row.total ?? 0),
@@ -1062,7 +1065,7 @@
         orderTab: "all",
         selected: new Set(),
         orders: read(K.ORDERS, []),
-        products: read(K.PRODS, structuredClone(window.PRODUCTS || [])).filter((p) => !deletedProductIds.has(String(p.id))),
+        products: read(K.PRODS, []).filter((p) => !deletedProductIds.has(String(p.id))),
         categories: loadCategories(),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
@@ -1146,14 +1149,17 @@
         }
       }
 
+      let syncSeq = 0;
+      let appliedSeq = 0;
       async function syncFromD1(notify = false, silentAlert = false) {
+        const seq = ++syncSeq;
         try {
-          const prevIds = new Set(state.orders.map((o) => o.id));
           const [prodRes, ordRes] = await Promise.all([
             d1Request("/api/products?all=1", { method: "GET" }),
             d1Request("/api/orders", { method: "GET" }),
           ]);
-          await syncCategoriesFromD1();
+          if (seq < appliedSeq) return; // رد قديم
+          appliedSeq = seq;
           if (Array.isArray(prodRes.products)) {
             deletedProductIds.clear();
             persistDeletedIds();
@@ -1161,15 +1167,27 @@
             save(K.PRODS, state.products);
           }
           if (Array.isArray(ordRes.orders)) {
+            const prevIds = new Set(state.orders.map((o) => o.id));
+            const hiddenIds = new Set(state.orders.filter((o) => o.hidden).map((o) => o.id));
             const nextOrders = ordRes.orders.map(normalizeD1Order);
+            nextOrders.forEach((o) => { o.hidden = hiddenIds.has(o.id); });
             const newArrivals = silentAlert ? nextOrders.filter((o) => !prevIds.has(o.id)).length : 0;
             state.orders = nextOrders;
             save(K.ORDERS, state.orders);
             if (newArrivals > 0) toast(`🔔 وصل طلب جديد (${newArrivals})`);
           }
+          await syncCategoriesFromD1();
           renderCurrent();
           if (notify) toast(`تم التحديث: ${state.products.length} منتج، ${state.orders.length} طلب`);
-        } catch {}
+        } catch (err) {
+          if (err.message !== "Unauthorized") toast(`تعذر التحديث: ${err.message}`);
+        }
+      }
+
+      function saveFailed(err) {
+        if (err.message === "Unauthorized") return;
+        toast(`لم يُحفظ في الخادم: ${err.message}`);
+        setTimeout(() => syncFromD1(false), 2500);
       }
 
       async function checkSessionAndBoot() {
@@ -1452,7 +1470,7 @@
           const tracking = d[o.id]?.tracking || d.tracking || d.Tracking || d.data?.tracking || d.colis?.[0]?.tracking || d.id || "";
           o.carrier = c.name; o.tracking = tracking || "SENT"; o.status = "قيد التحضير";
           save(K.ORDERS, state.orders);
-          updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier, tracking: o.tracking }).catch(() => {});
+          updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier, tracking: o.tracking }).catch(saveFailed);
           renderCurrent();
           toast(tracking ? `تم الإرسال! تتبع: ${tracking}` : `تم إرسال الطلب إلى ${c.name}`);
         } catch (err) { toast(`فشل الإرسال (${err.message})`); }
@@ -1832,7 +1850,7 @@
           const orderId = del.dataset.delOrd;
           state.orders = state.orders.filter((x) => x.id !== orderId);
           save(K.ORDERS, state.orders);
-          d1Request(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }).catch(() => {});
+          d1Request(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }).catch(saveFailed);
           renderCurrent();
           return;
         }
@@ -1865,7 +1883,7 @@
           if (o) {
             o.status = st.value;
             save(K.ORDERS, state.orders);
-            updateOrderStatusInD1(o.id, o.status).catch(() => {});
+            updateOrderStatusInD1(o.id, o.status).catch(saveFailed);
             applyBranding();
             toast("تم تحديث الحالة");
           }
@@ -1877,7 +1895,7 @@
           if (o) {
             o.carrier = car.value;
             save(K.ORDERS, state.orders);
-            updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier }).catch(() => {});
+            updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier }).catch(saveFailed);
             toast("تم تعيين شركة التوصيل");
           }
         }
@@ -1925,6 +1943,7 @@
             await syncFromD1(false);
           } catch (err) {
             if (err.message !== "Unauthorized") toast(`فشل الحذف: ${err.message}`);
+            await syncFromD1(false);
           } finally {
             pendingProductIds.delete(id);
             renderProducts();
@@ -1989,18 +2008,18 @@
           state.orders = state.orders.filter((o) => !ids.has(o.id));
           state.selected.clear();
           save(K.ORDERS, state.orders);
-          for (const id of ids) d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+          for (const id of ids) d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(saveFailed);
           renderCurrent();
         }
         else {
-          targets.forEach((o) => { o.status = b.dataset.bulk; updateOrderStatusInD1(o.id, o.status).catch(() => {}); });
+          targets.forEach((o) => { o.status = b.dataset.bulk; updateOrderStatusInD1(o.id, o.status).catch(saveFailed); });
           state.selected.clear();
           save(K.ORDERS, state.orders);
           renderCurrent();
           toast("تم تحديث المحدد");
         }
       });
-      $("clearOrdersBtn").addEventListener("click", () => { if (state.orders.length && confirm("مسح جميع الطلبات؟")) { state.orders = []; state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); } });
+      $("clearOrdersBtn").addEventListener("click", () => { if (state.orders.length && confirm("مسح جميع الطلبات؟")) { state.orders.forEach((o) => d1Request(`/api/orders/${encodeURIComponent(o.id)}`, { method: "DELETE" }).catch(saveFailed)); state.orders = []; state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); } });
 
       $("manualForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2019,7 +2038,7 @@
         };
         state.orders.unshift(order);
         save(K.ORDERS, state.orders);
-        createOrderInD1(order).catch(() => {});
+        createOrderInD1(order).catch(saveFailed);
         $("manualForm").reset(); $("manualModal").classList.add("hidden"); renderCurrent(); toast("تمت إضافة الطلب");
       });
 
