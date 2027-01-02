@@ -188,8 +188,8 @@
       if (!res.ok) return;
       const data = await res.json().catch(() => ({}));
       const rawCats = Array.isArray(data?.categories) ? data.categories : (Array.isArray(data) ? data : null);
-      if (rawCats && rawCats.length) {
-        window.CATEGORIES = rawCats
+      if (rawCats && (data?.hasSaved === true || rawCats.length > 0)) {
+        const normalized = rawCats
           .map((c, idx) => {
             if (!c || typeof c !== "object") return null;
             const id = String(c.id || c.slug || `cat-${idx + 1}`).trim();
@@ -198,6 +198,13 @@
             return id ? { id, ar, fr } : null;
           })
           .filter(Boolean);
+        if (!normalized.some((c) => c.id === "all")) {
+          normalized.unshift({ id: "all", ar: "الكل", fr: "Tous" });
+        }
+        window.CATEGORIES = normalized;
+        if (state.category !== "all" && !normalized.some((c) => c.id === state.category)) {
+          state.category = "all";
+        }
         renderCategories();
         renderProducts();
       }
@@ -207,20 +214,46 @@
   }
 
   let productsEtag = "";
-  let productsSeq = 0;
-  async function loadProductsFromApi() {
-    const seq = ++productsSeq;
+  let productsRev = "";
+  let productsInFlight = false;
+  let productsQueued = false;
+  let productsQueuedForce = false;
+
+  async function loadProductsFromApi(force = false) {
+    if (productsInFlight) {
+      productsQueued = true;
+      productsQueuedForce = productsQueuedForce || force;
+      return;
+    }
+    productsInFlight = true;
     let changed = false;
     try {
+      // في التحديث الدوري نتحقق من رقم النسخة الخفيف أولاً قبل تنزيل صور المنتجات
+      if (!force && state.productsLoaded && productsRev) {
+        const vRes = await fetch(`/api/products/version?_t=${Date.now()}`, { cache: "no-store" });
+        if (vRes.ok) {
+          const vData = await vRes.json().catch(() => ({}));
+          if (vData?.rev && String(vData.rev) === productsRev) {
+            return;
+          }
+        }
+      }
+
+      const headers = !force && productsEtag ? { "If-None-Match": productsEtag } : {};
       const res = await fetch(`/api/products?_t=${Date.now()}`, {
         cache: "no-store",
-        headers: productsEtag ? { "If-None-Match": productsEtag } : {},
+        headers,
       });
-      if (res.status === 304) return;
+      if (res.status === 304) {
+        const hRev = res.headers.get("X-Products-Rev");
+        if (hRev) productsRev = hRev;
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (seq !== productsSeq || !Array.isArray(data.products)) return;
+      if (!Array.isArray(data.products)) return;
       productsEtag = res.headers.get("ETag") || "";
+      productsRev = String(data.rev || res.headers.get("X-Products-Rev") || "");
       state.products = data.products
         .filter((r) => Number(r.is_active ?? 1) !== 0)
         .map(normalizeApiProduct);
@@ -236,24 +269,33 @@
     } catch {
       // عند انقطاع الشبكة تبقى المنتجات المعروضة كما هي
     } finally {
+      productsInFlight = false;
       if (changed || !state.productsLoaded) {
         state.productsLoaded = true;
         window.PRODUCTS = state.products;
         renderProducts();
         renderOffers();
       }
+      if (productsQueued) {
+        const nextForce = productsQueuedForce;
+        productsQueued = false;
+        productsQueuedForce = false;
+        loadProductsFromApi(nextForce);
+      }
     }
   }
 
   function startLiveSync() {
-    const refresh = () => {
+    const refresh = (force = false) => {
       if (document.visibilityState !== "visible") return;
-      loadProductsFromApi();
+      loadProductsFromApi(force);
       loadCategoriesFromApi();
     };
-    setInterval(refresh, 10000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("pageshow", (e) => { if (e.persisted) refresh(); });
+    setInterval(() => refresh(false), 10000);
+    document.addEventListener("visibilitychange", () => refresh(false));
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) refresh(true);
+    });
   }
 
   function applyShippingCatalog(data) {
@@ -329,7 +371,7 @@
     }
   }
 
-  async function syncShippingFromApi(force = true) {
+  async function syncShippingFromApi(force = false) {
     try {
       const qs = force ? "?refresh=1&_t=" + Date.now() : "?_t=" + Date.now();
       const res = await fetch(`/api/shipping/public${qs}`, { cache: "no-store" });
@@ -658,7 +700,7 @@
     renderProductModalContent();
     $("productModal").classList.remove("hidden");
     document.body.style.overflow = "hidden";
-    syncShippingFromApi(true);
+    syncShippingFromApi(false);
     trackEvent("ViewContent", { content_ids: [p.id], content_name: p.title?.fr || p.title?.ar, value: p.price, currency: "DZD" });
   }
 
@@ -1251,7 +1293,7 @@
       updateCartCheckoutSummary();
       $("cartCheckoutModal").classList.remove("hidden");
       document.body.style.overflow = "hidden";
-      syncShippingFromApi(true);
+      syncShippingFromApi(false);
     });
 
     $("closeCartCheckout")?.addEventListener("click", () => {
@@ -1334,7 +1376,7 @@
   applyLanguage();
   bindEvents();
   loadCategoriesFromApi();
-  loadProductsFromApi();
-  syncShippingFromApi(true);
+  loadProductsFromApi(true);
+  syncShippingFromApi(false);
   startLiveSync();
 })();

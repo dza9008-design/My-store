@@ -521,11 +521,12 @@
   <script>
     (async () => {
       "use strict";
-      const PRODS_KEY = "dzstore_admin_products";
       const $ = (id) => document.getElementById(id);
       const esc = (s) => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
       const money = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-DZ")} دج`;
       const slugify = (s) => String(s || "").toLowerCase().trim().replace(/[^\w\u0600-\u06FF\s-]/g, "").replace(/\s+/g, "-").slice(0, 60);
+
+      window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
       const editId = new URLSearchParams(location.search).get("id");
       const newId = `p${Date.now()}`;
@@ -537,21 +538,24 @@
       // تحميل المنتج والتصنيفات من قاعدة البيانات
       try {
         const catRes = await fetch(`/api/categories?_t=${Date.now()}`, { cache: "no-store" });
-        const cats = (await catRes.json()).categories;
-        if (Array.isArray(cats) && cats.length) window.CATEGORIES = cats;
+        const catData = await catRes.json().catch(() => ({}));
+        const cats = catData.categories;
+        if (Array.isArray(cats) && (catData.hasSaved || cats.length)) window.CATEGORIES = cats;
       } catch {}
       if (editId) {
         try {
-          const res = await fetch(`/api/products?all=1&_t=${Date.now()}`, { headers: authHeaders, credentials: "include", cache: "no-store" });
+          const res = await fetch(`/api/products/${encodeURIComponent(editId)}?_t=${Date.now()}`, { headers: authHeaders, credentials: "include", cache: "no-store" });
           if (res.status === 401) { location.href = "admin.html"; return; }
+          if (res.status === 404) throw new Error("المنتج غير موجود أو تم حذفه");
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const row = ((await res.json()).products || []).find((p) => String(p.id) === editId);
+          const data = await res.json();
+          const row = data.product || null;
           if (!row) throw new Error("المنتج غير موجود");
           existing = {
             ...row,
-            title: { ar: row.title || "", fr: row.titleFr || row.title || "" },
-            description: { ar: row.description || "", fr: row.descriptionFr || row.description || "" },
-            oldPrice: Number(row.old_price || 0),
+            title: { ar: typeof row.title === "object" ? (row.title.ar || "") : (row.title || ""), fr: row.titleFr || (typeof row.title === "object" ? row.title.fr : row.title) || "" },
+            description: { ar: typeof row.description === "object" ? (row.description.ar || "") : (row.description || ""), fr: row.descriptionFr || (typeof row.description === "object" ? row.description.fr : row.description) || "" },
+            oldPrice: Number(row.old_price ?? row.oldPrice ?? 0),
             status: Number(row.is_active) === 0 ? "draft" : (row.status === "out" ? "out" : "active"),
           };
         } catch (err) { loadError = `تعذر تحميل المنتج: ${err.message}`; }
@@ -825,7 +829,7 @@
             throw new Error(res.status === 401 ? "انتهت الجلسة، سجّل الدخول من لوحة التحكم في تبويب آخر" : data.message || data.error || `HTTP ${res.status}`);
           }
           toast("✅ تم حفظ المنتج بنجاح!");
-          setTimeout(() => { location.href = "admin.html"; }, 900);
+          setTimeout(() => { location.href = `admin.html?refresh=1&_t=${Date.now()}`; }, 500);
         } catch (err) {
           saving = false;
           buttons.forEach((b) => (b.disabled = false));

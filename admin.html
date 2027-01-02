@@ -856,6 +856,8 @@
   <script>
     (() => {
       "use strict";
+      // تفريغ المنتجات الافتراضية من data.js حتى لا تتداخل مع بيانات قاعدة D1 الحقيقية
+      window.PRODUCTS = [];
       const K = {
         ORDERS: "dzstore_orders",
         PRODS: "dzstore_admin_products",
@@ -868,6 +870,11 @@
         SETTINGS: "dzstore_admin_settings",
         JWT: "ce_admin_jwt_session",
       };
+      // تنظيف كاش المنتجات القديم من localStorage لتفادي ظهور منتجات محذوفة أو امتلاء المساحة
+      try {
+        localStorage.removeItem(K.PRODS);
+        localStorage.removeItem(K.DELETED_PRODS);
+      } catch {}
       const STATUSES = ["جديد", "مؤكد", "قيد التحضير", "تم الشحن", "تم التسليم", "مرتجع", "ملغى"];
       const DEFAULT_CARRIERS = [
         { id: "anderson", name: "Anderson Ecotrack", engine: "ecotrack_worker", baseUrl: "https://anderson-ecommerce.ecotrack.dz", color: "#0f766e", abbr: "AE", needsId: false, idLabel: "", needsUrl: false, apiId: "", token: "WORKER_SECRET", linked: true, isDefault: true },
@@ -892,12 +899,23 @@
 
       let memoryToken = "";
       let pollTimer = null;
+      let productsRev = "";
+      let productsLoaded = false;
+      let ordersLoaded = false;
+      let activeMutations = 0;
+      let mutationVersion = 0;
       const pendingProductIds = new Set();
-      let deletedProductIds = new Set(read(K.DELETED_PRODS, []));
       try { memoryToken = sessionStorage.getItem(K.JWT) || ""; } catch {}
 
-      function persistDeletedIds() {
-        save(K.DELETED_PRODS, Array.from(deletedProductIds));
+      async function runMutation(fn) {
+        activeMutations += 1;
+        mutationVersion += 1;
+        try {
+          return await fn();
+        } finally {
+          mutationVersion += 1;
+          activeMutations = Math.max(0, activeMutations - 1);
+        }
       }
 
       function setToken(tok) {
@@ -916,9 +934,10 @@
         stopPolling();
         pollTimer = setInterval(() => {
           if (document.visibilityState !== "visible") return;
+          if (activeMutations > 0) return;
           if (!$("appShell") || $("appShell").classList.contains("hidden")) return;
           if (state.view !== "orders" && state.view !== "overview" && state.view !== "products") return;
-          syncFromD1(false, true);
+          syncFromD1(false, true, false);
         }, 12000);
       }
 
@@ -955,7 +974,11 @@
           throw new Error("Unauthorized");
         }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        if (!res.ok) {
+          const err = new Error(data.error || data.message || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
         return data;
       }
 
@@ -968,28 +991,32 @@
       }
 
       function normalizeD1Product(row) {
-        const existing = (window.PRODUCTS || []).find((x) => String(x.id) === String(row.id)) || {};
-        const imgs = parseJsonSafe(row.images_json, existing.images || []);
-        const titleText = row.title || existing.title?.ar || row.id;
-        const descText = row.description || existing.description?.ar || "";
+        const imgs = Array.isArray(row.images)
+          ? row.images
+          : parseJsonSafe(row.images_json, []);
+        const titleAr = typeof row.title === "object" ? (row.title?.ar || row.id) : (row.title || row.id);
+        const titleFr = row.titleFr || (typeof row.title === "object" ? row.title?.fr : "") || titleAr;
+        const descAr = typeof row.description === "object" ? (row.description?.ar || "") : (row.description || "");
+        const descFr = row.descriptionFr || (typeof row.description === "object" ? row.description?.fr : "") || descAr;
         return {
+          ...row,
           id: String(row.id),
-          category: row.category || existing.category || "bags",
-          title: { ar: titleText, fr: existing.title?.fr || titleText },
-          description: { ar: descText, fr: existing.description?.fr || descText },
-          price: Number(row.price ?? existing.price ?? 0),
-          oldPrice: Number(row.old_price ?? existing.oldPrice ?? 0),
-          stock: Number(row.stock ?? existing.stock ?? 0),
+          category: row.category || "bags",
+          title: { ar: titleAr, fr: titleFr },
+          description: { ar: descAr, fr: descFr },
+          price: Number(row.price ?? 0),
+          oldPrice: Number(row.old_price ?? row.oldPrice ?? 0),
+          stock: Number(row.stock ?? 0),
           is_active: Number(row.is_active ?? 1),
           images: Array.isArray(imgs) ? imgs : [],
-          rating: existing.rating || 4.9,
-          reviewsCount: existing.reviewsCount || 0,
-          bestseller: Boolean(existing.bestseller),
-          colors: existing.colors || [],
-          sizes: existing.sizes || [],
-          bundles: existing.bundles || [],
-          highlights: existing.highlights || { ar: [], fr: [] },
-          reviews: existing.reviews || [],
+          rating: Number(row.rating || 4.9),
+          reviewsCount: Number(row.reviewsCount || 0),
+          bestseller: Boolean(row.bestseller),
+          colors: Array.isArray(row.colors) ? row.colors : [],
+          sizes: Array.isArray(row.sizes) ? row.sizes : [],
+          bundles: Array.isArray(row.bundles) ? row.bundles : [],
+          highlights: row.highlights || { ar: [], fr: [] },
+          reviews: Array.isArray(row.reviews) ? row.reviews : [],
         };
       }
 
@@ -1065,7 +1092,7 @@
         orderTab: "all",
         selected: new Set(),
         orders: read(K.ORDERS, []),
-        products: read(K.PRODS, []).filter((p) => !deletedProductIds.has(String(p.id))),
+        products: [],
         categories: loadCategories(),
         coupons: read(K.COUPONS, structuredClone(window.COUPONS || [])),
         wilayas: read(K.WILAYAS, structuredClone(window.WILAYAS || [])),
@@ -1127,7 +1154,7 @@
         try {
           const catRes = await d1Request("/api/categories", { method: "GET" });
           const rawCats = Array.isArray(catRes?.categories) ? catRes.categories : (Array.isArray(catRes) ? catRes : null);
-          if (rawCats && rawCats.length) {
+          if (rawCats && (catRes?.hasSaved === true || rawCats.length > 0)) {
             state.categories = normalizeCategories(rawCats);
             save(K.CATS, state.categories);
           }
@@ -1151,43 +1178,80 @@
 
       let syncSeq = 0;
       let appliedSeq = 0;
-      async function syncFromD1(notify = false, silentAlert = false) {
+      let syncInFlight = false;
+      async function syncFromD1(notify = false, silentAlert = false, forceProducts = true) {
+        if (!forceProducts && (activeMutations > 0 || syncInFlight)) return;
         const seq = ++syncSeq;
+        const startMutVer = mutationVersion;
+        syncInFlight = true;
         try {
-          const [prodRes, ordRes] = await Promise.all([
-            d1Request("/api/products?all=1", { method: "GET" }),
-            d1Request("/api/orders", { method: "GET" }),
-          ]);
-          if (seq < appliedSeq) return; // رد قديم
+          const needFullProducts = async () => {
+            if (forceProducts || !productsLoaded || !productsRev) return true;
+            try {
+              const vRes = await d1Request("/api/products/version", { method: "GET" });
+              if (vRes?.rev && String(vRes.rev) === productsRev) return false;
+            } catch {}
+            return true;
+          };
+
+          const shouldFetchProds = await needFullProducts();
+          const prodPromise = shouldFetchProds
+            ? d1Request("/api/products?all=1", { method: "GET" })
+            : Promise.resolve(null);
+          const ordPromise = d1Request("/api/orders", { method: "GET" });
+
+          const [prodOutcome, ordOutcome] = await Promise.allSettled([prodPromise, ordPromise]);
+
+          // تجاهل الاستجابة إذا كان هناك تعديل/حذف حدث أثناء الطلب أو وصل رد أحدث
+          if (seq < appliedSeq || startMutVer !== mutationVersion) return;
           appliedSeq = seq;
-          if (Array.isArray(prodRes.products)) {
-            deletedProductIds.clear();
-            persistDeletedIds();
-            state.products = prodRes.products.map(normalizeD1Product);
-            save(K.PRODS, state.products);
+
+          const errors = [];
+          if (prodOutcome.status === "fulfilled" && prodOutcome.value && Array.isArray(prodOutcome.value.products)) {
+            productsRev = String(prodOutcome.value.rev || productsRev || "");
+            productsLoaded = true;
+            state.products = prodOutcome.value.products.map(normalizeD1Product);
+          } else if (prodOutcome.status === "rejected") {
+            if (prodOutcome.reason?.message === "Unauthorized") return;
+            errors.push(`المنتجات: ${prodOutcome.reason?.message || "خطأ"}`);
           }
-          if (Array.isArray(ordRes.orders)) {
+
+          if (ordOutcome.status === "fulfilled" && ordOutcome.value && Array.isArray(ordOutcome.value.orders)) {
             const prevIds = new Set(state.orders.map((o) => o.id));
             const hiddenIds = new Set(state.orders.filter((o) => o.hidden).map((o) => o.id));
-            const nextOrders = ordRes.orders.map(normalizeD1Order);
+            const nextOrders = ordOutcome.value.orders.map(normalizeD1Order);
             nextOrders.forEach((o) => { o.hidden = hiddenIds.has(o.id); });
-            const newArrivals = silentAlert ? nextOrders.filter((o) => !prevIds.has(o.id)).length : 0;
+            const newArrivals = silentAlert && ordersLoaded ? nextOrders.filter((o) => !prevIds.has(o.id)).length : 0;
+            ordersLoaded = true;
             state.orders = nextOrders;
             save(K.ORDERS, state.orders);
             if (newArrivals > 0) toast(`🔔 وصل طلب جديد (${newArrivals})`);
+          } else if (ordOutcome.status === "rejected") {
+            if (ordOutcome.reason?.message === "Unauthorized") return;
+            errors.push(`الطلبات: ${ordOutcome.reason?.message || "خطأ"}`);
           }
+
           await syncCategoriesFromD1();
+          if (startMutVer !== mutationVersion) return;
           renderCurrent();
-          if (notify) toast(`تم التحديث: ${state.products.length} منتج، ${state.orders.length} طلب`);
+          if (errors.length) {
+            if (notify || !silentAlert) toast(`تعذر تحديث جزء من البيانات (${errors.join(" | ")})`);
+          } else if (notify) {
+            toast(`تم التحديث: ${state.products.length} منتج، ${state.orders.length} طلب`);
+          }
         } catch (err) {
-          if (err.message !== "Unauthorized") toast(`تعذر التحديث: ${err.message}`);
+          if (err.message !== "Unauthorized" && (notify || !silentAlert)) {
+            toast(`تعذر التحديث: ${err.message}`);
+          }
+        } finally {
+          syncInFlight = false;
         }
       }
 
       function saveFailed(err) {
         if (err.message === "Unauthorized") return;
         toast(`لم يُحفظ في الخادم: ${err.message}`);
-        setTimeout(() => syncFromD1(false), 2500);
+        setTimeout(() => syncFromD1(false, false, true), 1500);
       }
 
       async function checkSessionAndBoot() {
@@ -1198,9 +1262,20 @@
           if (!res.ok) { showAuthGate(""); return; }
           showAppShell();
           renderCurrent();
-          await syncFromD1(false);
+          await syncFromD1(false, false, true);
         } catch { showAuthGate("تعذر التحقق من الجلسة."); }
       }
+
+      window.addEventListener("pageshow", (e) => {
+        if (e.persisted && $("appShell") && !$("appShell").classList.contains("hidden")) {
+          syncFromD1(false, false, true);
+        }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && activeMutations === 0 && $("appShell") && !$("appShell").classList.contains("hidden")) {
+          syncFromD1(false, true, false);
+        }
+      });
 
       $("loginForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -1224,7 +1299,7 @@
           $("loginKey").value = "";
           showAppShell();
           renderCurrent();
-          await syncFromD1(false);
+          await syncFromD1(false, false, true);
           toast("تم تسجيل الدخول بنجاح");
         } catch (err) {
           showAuthGate(err.message || "فشل تسجيل الدخول");
@@ -1238,7 +1313,7 @@
       });
 
       async function syncProductToD1(p) {
-        await d1Request(`/api/products/${encodeURIComponent(p.id)}`, {
+        return await d1Request(`/api/products/${encodeURIComponent(p.id)}`, {
           method: "PUT",
           body: JSON.stringify({
             id: p.id,
@@ -1470,7 +1545,7 @@
           const tracking = d[o.id]?.tracking || d.tracking || d.Tracking || d.data?.tracking || d.colis?.[0]?.tracking || d.id || "";
           o.carrier = c.name; o.tracking = tracking || "SENT"; o.status = "قيد التحضير";
           save(K.ORDERS, state.orders);
-          updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier, tracking: o.tracking }).catch(saveFailed);
+          await runMutation(() => updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier, tracking: o.tracking })).catch(saveFailed);
           renderCurrent();
           toast(tracking ? `تم الإرسال! تتبع: ${tracking}` : `تم إرسال الطلب إلى ${c.name}`);
         } catch (err) { toast(`فشل الإرسال (${err.message})`); }
@@ -1492,7 +1567,7 @@
         $("sidebar").classList.remove("open");
         $("sbOverlay").classList.add("hidden");
         renderCurrent();
-        if (view === "orders" || view === "overview" || view === "products") syncFromD1(false);
+        if (view === "orders" || view === "overview" || view === "products") syncFromD1(false, false, view === "products" || !productsLoaded);
         else if (view === "categories") syncCategoriesFromD1().then(() => { applyBranding(); renderCategories(); });
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -1673,6 +1748,16 @@
       }
 
       function renderProducts() {
+        if (!productsLoaded) {
+          $("productsTbody").innerHTML = `<tr><td colspan="7" class="empty">⏳ جارٍ تحميل المنتجات من قاعدة البيانات...</td></tr>`;
+          $("productsMobile").innerHTML = `<div class="empty">⏳ جارٍ تحميل المنتجات من قاعدة البيانات...</div>`;
+          return;
+        }
+        if (!state.products.length) {
+          $("productsTbody").innerHTML = `<tr><td colspan="7" class="empty">لا توجد منتجات بعد.</td></tr>`;
+          $("productsMobile").innerHTML = `<div class="empty">لا توجد منتجات بعد.</div>`;
+          return;
+        }
         $("productsTbody").innerHTML = state.products.map((p) => {
           const cat = state.categories.find((c) => c.id === p.category)?.ar || (window.CATEGORIES || []).find((c) => c.id === p.category)?.ar || p.category;
           const b = p.stock <= 0 ? `<span class="badge b-red">نفد</span>` : p.stock <= 8 ? `<span class="badge b-amber">محدود</span>` : `<span class="badge b-green">متوفر</span>`;
@@ -1842,16 +1927,25 @@
         $("carrierModal").classList.remove("hidden");
       }
 
-      function handleOrderAction(e) {
+      async function handleOrderAction(e) {
         const send = e.target.closest("[data-send]");
         if (send) { sendOrderToCarrier(send.dataset.send); return; }
         const del = e.target.closest("[data-del-ord]");
         if (del && confirm("حذف هذا الطلب نهائياً؟")) {
           const orderId = del.dataset.delOrd;
+          const prevOrders = state.orders.slice();
           state.orders = state.orders.filter((x) => x.id !== orderId);
           save(K.ORDERS, state.orders);
-          d1Request(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }).catch(saveFailed);
           renderCurrent();
+          try {
+            await runMutation(() => d1Request(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }));
+            toast("تم حذف الطلب نهائياً");
+          } catch (err) {
+            state.orders = prevOrders;
+            save(K.ORDERS, state.orders);
+            renderCurrent();
+            saveFailed(err);
+          }
           return;
         }
         const hide = e.target.closest("[data-hide]");
@@ -1874,18 +1968,26 @@
         }
       }
 
-      function handleOrderChange(e) {
+      async function handleOrderChange(e) {
         const chk = e.target.closest("[data-chk]");
         if (chk) { chk.checked ? state.selected.add(chk.dataset.chk) : state.selected.delete(chk.dataset.chk); $("bulkBar").classList.toggle("hidden", state.selected.size === 0); $("bulkCount").textContent = `${state.selected.size} محدد`; return; }
         const st = e.target.closest("[data-st]");
         if (st) {
           const o = state.orders.find((x) => x.id === st.dataset.st);
           if (o) {
+            const prevStatus = o.status;
             o.status = st.value;
             save(K.ORDERS, state.orders);
-            updateOrderStatusInD1(o.id, o.status).catch(saveFailed);
             applyBranding();
-            toast("تم تحديث الحالة");
+            try {
+              await runMutation(() => updateOrderStatusInD1(o.id, o.status));
+              toast("تم تحديث الحالة");
+            } catch (err) {
+              o.status = prevStatus;
+              save(K.ORDERS, state.orders);
+              renderCurrent();
+              saveFailed(err);
+            }
           }
           return;
         }
@@ -1893,10 +1995,18 @@
         if (car) {
           const o = state.orders.find((x) => x.id === car.dataset.car);
           if (o) {
+            const prevCarrier = o.carrier;
             o.carrier = car.value;
             save(K.ORDERS, state.orders);
-            updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier }).catch(saveFailed);
-            toast("تم تعيين شركة التوصيل");
+            try {
+              await runMutation(() => updateOrderStatusInD1(o.id, o.status, { carrier: o.carrier }));
+              toast("تم تعيين شركة التوصيل");
+            } catch (err) {
+              o.carrier = prevCarrier;
+              save(K.ORDERS, state.orders);
+              renderCurrent();
+              saveFailed(err);
+            }
           }
         }
       }
@@ -1912,18 +2022,17 @@
           const prevStock = p.stock;
           p.stock = Math.max(0, p.stock + Number(stk.dataset.d));
           pendingProductIds.add(id);
-          save(K.PRODS, state.products);
           renderProducts();
           try {
-            await syncProductToD1(p);
+            const res = await runMutation(() => syncProductToD1(p));
+            if (res?.rev) productsRev = String(res.rev);
             toast("تم تحديث المخزون");
           } catch (err) {
             p.stock = prevStock;
-            save(K.PRODS, state.products);
-            renderProducts();
             if (err.message !== "Unauthorized") toast(`فشل تحديث المخزون: ${err.message}`);
           } finally {
             pendingProductIds.delete(id);
+            renderProducts();
           }
           return;
         }
@@ -1934,16 +2043,20 @@
           pendingProductIds.add(id);
           renderProducts();
           try {
-            const res = await deleteProductFromD1(id);
-            if (res && res.deleted === false) {
-              toast("تنبيه: لم يُعثر على المنتج في D1");
-            } else {
-              toast("تم حذف المنتج نهائياً");
-            }
-            await syncFromD1(false);
+            const res = await runMutation(() => deleteProductFromD1(id));
+            if (res?.rev) productsRev = String(res.rev);
+            state.products = state.products.filter((x) => String(x.id) !== id);
+            applyBranding();
+            toast("تم حذف المنتج نهائياً");
           } catch (err) {
-            if (err.message !== "Unauthorized") toast(`فشل الحذف: ${err.message}`);
-            await syncFromD1(false);
+            if (err.status === 404) {
+              // المنتج غير موجود أصلاً في D1 (محذوف مسبقاً)، نحذفه من الواجهة فوراً
+              state.products = state.products.filter((x) => String(x.id) !== id);
+              applyBranding();
+              toast("المنتج محذوف مسبقاً وتم تحديث القائمة");
+            } else if (err.message !== "Unauthorized") {
+              toast(`فشل الحذف: ${err.message}`);
+            }
           } finally {
             pendingProductIds.delete(id);
             renderProducts();
@@ -1979,9 +2092,9 @@
 
       $("copyAdminStoreLinkBtn").addEventListener("click", () => copyText(getStoreUrl(), "تم نسخ رابط المتجر!"));
 
-      $("refreshD1Top").addEventListener("click", () => syncFromD1(true));
-      $("syncProductsBtn").addEventListener("click", () => syncFromD1(true));
-      $("syncOrdersBtn").addEventListener("click", () => syncFromD1(true));
+      $("refreshD1Top").addEventListener("click", () => syncFromD1(true, false, true));
+      $("syncProductsBtn").addEventListener("click", () => syncFromD1(true, false, true));
+      $("syncOrdersBtn").addEventListener("click", () => syncFromD1(true, false, true));
       $("exportCsvTop").addEventListener("click", () => exportCsv(state.orders));
       $("exportCsvOrders").addEventListener("click", () => exportCsv(state.orders));
       $("addManualTop").addEventListener("click", openManualModal);
@@ -2005,21 +2118,72 @@
         else if (b.dataset.bulk === "send") { for (const o of targets) await sendOrderToCarrier(o.id); }
         else if (b.dataset.bulk === "delete" && confirm("حذف الطلبات المحددة؟")) {
           const ids = new Set(targets.map((o) => o.id));
+          const prevOrders = state.orders.slice();
           state.orders = state.orders.filter((o) => !ids.has(o.id));
           state.selected.clear();
           save(K.ORDERS, state.orders);
-          for (const id of ids) d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(saveFailed);
           renderCurrent();
+          try {
+            const results = await runMutation(() =>
+              Promise.allSettled(Array.from(ids).map((id) => d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" })))
+            );
+            const failed = results.filter((r) => r.status === "rejected");
+            if (failed.length) {
+              toast(`تعذر حذف ${failed.length} طلب من الخادم`);
+              await syncFromD1(false, false, false);
+            } else {
+              toast("تم حذف الطلبات المحددة");
+            }
+          } catch (err) {
+            state.orders = prevOrders;
+            save(K.ORDERS, state.orders);
+            renderCurrent();
+            saveFailed(err);
+          }
         }
         else {
-          targets.forEach((o) => { o.status = b.dataset.bulk; updateOrderStatusInD1(o.id, o.status).catch(saveFailed); });
+          const nextStatus = b.dataset.bulk;
+          const prevOrders = state.orders.map((o) => ({ ...o }));
+          targets.forEach((o) => { o.status = nextStatus; });
           state.selected.clear();
           save(K.ORDERS, state.orders);
           renderCurrent();
-          toast("تم تحديث المحدد");
+          const results = await runMutation(() =>
+            Promise.allSettled(targets.map((o) => updateOrderStatusInD1(o.id, nextStatus)))
+          );
+          const failed = results.filter((r) => r.status === "rejected");
+          if (failed.length) {
+            state.orders = prevOrders;
+            save(K.ORDERS, state.orders);
+            renderCurrent();
+            toast(`تعذر تحديث ${failed.length} طلب في الخادم`);
+          } else {
+            toast("تم تحديث المحدد");
+          }
         }
       });
-      $("clearOrdersBtn").addEventListener("click", () => { if (state.orders.length && confirm("مسح جميع الطلبات؟")) { state.orders.forEach((o) => d1Request(`/api/orders/${encodeURIComponent(o.id)}`, { method: "DELETE" }).catch(saveFailed)); state.orders = []; state.selected.clear(); save(K.ORDERS, state.orders); renderCurrent(); } });
+      $("clearOrdersBtn").addEventListener("click", async () => {
+        if (!state.orders.length || !confirm("مسح جميع الطلبات؟")) return;
+        const ids = state.orders.map((o) => o.id);
+        const prevOrders = state.orders.slice();
+        state.orders = [];
+        state.selected.clear();
+        save(K.ORDERS, state.orders);
+        renderCurrent();
+        const results = await runMutation(() =>
+          Promise.allSettled(ids.map((id) => d1Request(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" })))
+        );
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length) {
+          state.orders = prevOrders;
+          save(K.ORDERS, state.orders);
+          renderCurrent();
+          toast(`تعذر مسح ${failed.length} طلب من الخادم`);
+          await syncFromD1(false, false, false);
+        } else {
+          toast("تم مسح جميع الطلبات");
+        }
+      });
 
       $("manualForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2036,10 +2200,17 @@
           deliveryType: deliv, coupon: "", items: [{ id: p?.id || "", title: p?.title?.ar || "", qty, price: subtotal }],
           subtotal, discount: 0, shipping, total: subtotal + shipping,
         };
-        state.orders.unshift(order);
-        save(K.ORDERS, state.orders);
-        createOrderInD1(order).catch(saveFailed);
-        $("manualForm").reset(); $("manualModal").classList.add("hidden"); renderCurrent(); toast("تمت إضافة الطلب");
+        try {
+          await runMutation(() => createOrderInD1(order));
+          state.orders.unshift(order);
+          save(K.ORDERS, state.orders);
+          $("manualForm").reset();
+          $("manualModal").classList.add("hidden");
+          renderCurrent();
+          toast("تمت إضافة الطلب");
+        } catch (err) {
+          saveFailed(err);
+        }
       });
 
       $("productsTbody").addEventListener("click", handleProductClick);
@@ -2178,10 +2349,8 @@
             const d = JSON.parse(r.result);
             if (Array.isArray(d.orders)) { state.orders = d.orders; save(K.ORDERS, d.orders); }
             if (Array.isArray(d.products)) {
-              deletedProductIds.clear();
-              persistDeletedIds();
               state.products = d.products;
-              save(K.PRODS, d.products);
+              productsLoaded = true;
             }
             if (Array.isArray(d.categories)) { state.categories = normalizeCategories(d.categories); save(K.CATS, state.categories); syncCategoriesToD1(false); }
             if (Array.isArray(d.coupons)) { state.coupons = d.coupons; save(K.COUPONS, d.coupons); }

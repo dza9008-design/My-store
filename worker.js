@@ -2,7 +2,8 @@ const enc = new TextEncoder();
 const ECOTRACK_BASE = "https://anderson-ecommerce.ecotrack.dz/api/v1";
 const SHIPPING_CACHE_KEY = "ecotrack_fees_v1";
 const CATEGORIES_CACHE_KEY = "store_categories_v1";
-const NO_STORE = { "Cache-Control": "no-store" };
+const PRODUCTS_REV_KEY = "products_rev_v1";
+const NO_STORE = { "Cache-Control": "no-store, no-cache, must-revalidate" };
 const BIG_IMAGES_MSG = { error: "حجم الصور كبير جداً، صغّرها ثم أعد المحاولة" };
 
 let shippingCache = { ts: 0, data: null };
@@ -10,11 +11,22 @@ let shippingCache = { ts: 0, data: null };
 const toActive = (v) => ([false, 0, "0", "false", "off"].includes(v) ? 0 : 1);
 const tooBig = (json) => enc.encode(json).length > 1800000;
 
+function getDb(env) {
+  if (!env || !env.DB) return null;
+  try {
+    if (typeof env.DB.withSession === "function") {
+      return env.DB.withSession("first-primary");
+    }
+  } catch {}
+  return env.DB;
+}
+
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      ...NO_STORE,
       ...extraHeaders,
     },
   });
@@ -132,33 +144,83 @@ function normalizeCategoriesInput(raw) {
     .filter(Boolean);
 }
 
-async function ensureShippingCacheTable(env) {
-  if (!env.DB) return;
-  await env.DB.exec(
-    "CREATE TABLE IF NOT EXISTS shipping_cache (cache_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
-  );
+async function ensureShippingCacheTable(db) {
+  if (!db) return;
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS shipping_cache (cache_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    .run();
 }
 
-async function readCategoriesFromD1(env) {
-  if (!env.DB) return [];
+async function getProductsRevision(db) {
+  if (!db) return "";
   try {
-    await ensureShippingCacheTable(env);
-    const row = await env.DB
+    await ensureShippingCacheTable(db);
+    const row = await db
       .prepare("SELECT payload_json FROM shipping_cache WHERE cache_key = ?")
-      .bind(CATEGORIES_CACHE_KEY)
+      .bind(PRODUCTS_REV_KEY)
       .first();
-    if (!row?.payload_json) return [];
-    return normalizeCategoriesInput(JSON.parse(row.payload_json));
+    return row?.payload_json ? String(row.payload_json) : "0";
   } catch {
-    return [];
+    return "";
   }
 }
 
-async function writeCategoriesToD1(env, categories) {
-  if (!env.DB) return;
-  await ensureShippingCacheTable(env);
+async function bumpProductsRevision(db) {
+  if (!db) return "";
+  const rev = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    await ensureShippingCacheTable(db);
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO shipping_cache (cache_key, payload_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at`
+      )
+      .bind(PRODUCTS_REV_KEY, rev, nowIso)
+      .run();
+  } catch {}
+  return rev;
+}
+
+function formatProductRow(row) {
+  if (!row) return null;
+  const { extra_json, images_json, ...r } = row;
+  return {
+    ...parseJsonField(extra_json, {}),
+    ...r,
+    oldPrice: Number(r.old_price ?? 0),
+    is_active: Number(r.is_active ?? 1),
+    images: parseJsonField(images_json, []),
+  };
+}
+
+async function readCategoriesFromD1(db) {
+  if (!db) return { categories: [], hasSaved: false };
+  try {
+    await ensureShippingCacheTable(db);
+    const row = await db
+      .prepare("SELECT payload_json FROM shipping_cache WHERE cache_key = ?")
+      .bind(CATEGORIES_CACHE_KEY)
+      .first();
+    if (!row || row.payload_json === undefined || row.payload_json === null) {
+      return { categories: [], hasSaved: false };
+    }
+    return { categories: normalizeCategoriesInput(JSON.parse(row.payload_json)), hasSaved: true };
+  } catch {
+    return { categories: [], hasSaved: false };
+  }
+}
+
+async function writeCategoriesToD1(db, categories) {
+  if (!db) return;
+  await ensureShippingCacheTable(db);
   const nowIso = new Date().toISOString();
-  await env.DB
+  await db
     .prepare(
       `INSERT INTO shipping_cache (cache_key, payload_json, updated_at)
        VALUES (?, ?, ?)
@@ -312,11 +374,11 @@ function normalizeFeesMap(rawFees) {
   return map;
 }
 
-async function readD1ShippingFallback(env) {
-  if (!env.DB) return null;
+async function readD1ShippingFallback(db) {
+  if (!db) return null;
   try {
-    await ensureShippingCacheTable(env);
-    const row = await env.DB
+    await ensureShippingCacheTable(db);
+    const row = await db
       .prepare("SELECT payload_json, updated_at FROM shipping_cache WHERE cache_key = ?")
       .bind(SHIPPING_CACHE_KEY)
       .first();
@@ -332,12 +394,12 @@ async function readD1ShippingFallback(env) {
   }
 }
 
-async function writeD1ShippingCache(env, data) {
-  if (!env.DB) return;
+async function writeD1ShippingCache(db, data) {
+  if (!db) return;
   try {
-    await ensureShippingCacheTable(env);
+    await ensureShippingCacheTable(db);
     const nowIso = new Date().toISOString();
-    await env.DB
+    await db
       .prepare(
         `INSERT INTO shipping_cache (cache_key, payload_json, updated_at)
          VALUES (?, ?, ?)
@@ -350,9 +412,10 @@ async function writeD1ShippingCache(env, data) {
   } catch {}
 }
 
-async function getShippingCatalog(env, force = false) {
+async function getShippingCatalog(env, db, force = false, bypassCooldown = false) {
   const now = Date.now();
-  if (!force && shippingCache.data && now - shippingCache.ts < 30 * 1000) {
+  const minTtl = bypassCooldown ? 0 : force ? 15 * 1000 : 60 * 1000;
+  if (!bypassCooldown && shippingCache.data && now - shippingCache.ts < minTtl) {
     return shippingCache.data;
   }
 
@@ -368,9 +431,9 @@ async function getShippingCatalog(env, force = false) {
   const hasLiveFees = Object.keys(fees).length > 0;
 
   if (!hasLiveFees) {
-    const d1Fallback = await readD1ShippingFallback(env);
+    const d1Fallback = await readD1ShippingFallback(db);
     if (d1Fallback && d1Fallback.fees && Object.keys(d1Fallback.fees).length > 0) {
-      return {
+      const merged = {
         ...d1Fallback,
         wilayas: wilayas.length ? wilayas : d1Fallback.wilayas || [],
         communes: communes.length ? communes : d1Fallback.communes || [],
@@ -381,6 +444,8 @@ async function getShippingCatalog(env, force = false) {
           communes: communesRaw?.error || "",
         },
       };
+      shippingCache = { ts: now, data: merged };
+      return merged;
     }
   }
 
@@ -401,7 +466,7 @@ async function getShippingCatalog(env, force = false) {
   if (hasLiveFees || wilayas.length || communes.length) {
     shippingCache = { ts: now, data };
     if (hasLiveFees) {
-      await writeD1ShippingCache(env, data);
+      await writeD1ShippingCache(db, data);
     }
   }
 
@@ -409,10 +474,10 @@ async function getShippingCatalog(env, force = false) {
 }
 
 let extraColumnReady = false;
-async function ensureExtraColumn(env) {
-  if (extraColumnReady) return;
+async function ensureExtraColumn(db) {
+  if (extraColumnReady || !db) return;
   try {
-    await env.DB.prepare("ALTER TABLE products ADD COLUMN extra_json TEXT").run();
+    await db.prepare("ALTER TABLE products ADD COLUMN extra_json TEXT").run();
   } catch (e) {
     if (!/duplicate column/i.test(String(e.message))) throw e;
   }
@@ -424,33 +489,34 @@ export default {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
+      const db = getDb(env);
 
       if (path === "/api/health") {
-        const res = await env.DB.prepare("SELECT 1 AS ok").first();
+        const res = await db.prepare("SELECT 1 AS ok").first();
         return jsonRes(res || { ok: 1 });
       }
 
       // التصنيفات (قراءة عامة + حفظ للمدير في D1)
       if (path === "/api/categories") {
         if (request.method === "GET") {
-          const categories = await readCategoriesFromD1(env);
-          return jsonRes({ ok: true, categories }, 200, NO_STORE);
+          const { categories, hasSaved } = await readCategoriesFromD1(db);
+          return jsonRes({ ok: true, categories, hasSaved }, 200, NO_STORE);
         }
         if (request.method === "PUT") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const body = await request.json().catch(() => ({}));
           const categories = normalizeCategoriesInput(body.categories ?? body);
-          await writeCategoriesToD1(env, categories);
-          return jsonRes({ ok: true, categories }, 200, NO_STORE);
+          await writeCategoriesToD1(db, categories);
+          return jsonRes({ ok: true, categories, hasSaved: true }, 200, NO_STORE);
         }
       }
 
       // بيانات التوصيل العامة اللحظية لصفحة الطلب
       if (path === "/api/shipping/public" && request.method === "GET") {
         const force = url.searchParams.get("refresh") === "1";
-        const catalog = await getShippingCatalog(env, force);
+        const catalog = await getShippingCatalog(env, db, force, false);
         return jsonRes({ ok: true, ...catalog }, 200, {
-          "Cache-Control": "no-store, max-age=0",
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
         });
       }
 
@@ -483,7 +549,7 @@ export default {
           { ok: true, token, email: expectedEmail },
           200,
           {
-            "Cache-Control": "no-store",
+            ...NO_STORE,
             "Set-Cookie": `ce_admin_token=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`,
           }
         );
@@ -499,10 +565,16 @@ export default {
           { ok: true },
           200,
           {
-            "Cache-Control": "no-store",
+            ...NO_STORE,
             "Set-Cookie": "ce_admin_token=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
           }
         );
+      }
+
+      // نسخة المنتجات الخفيفة (للتحقق السريع قبل تنزيل الصور)
+      if (path === "/api/products/version" && request.method === "GET") {
+        const rev = await getProductsRevision(db);
+        return jsonRes({ ok: true, rev }, 200, NO_STORE);
       }
 
       // المنتجات
@@ -512,22 +584,23 @@ export default {
           if (includeAll && !(await isAdminRequest(request, env))) {
             return jsonRes({ error: "Unauthorized" }, 401);
           }
+          const rev = await getProductsRevision(db);
           const sql = includeAll
             ? "SELECT * FROM products ORDER BY rowid DESC"
             : "SELECT * FROM products WHERE COALESCE(is_active, 1) != 0 ORDER BY rowid DESC";
-          const { results } = await env.DB.prepare(sql).all();
-          const products = (results || []).map(({ extra_json, ...r }) => ({
-            ...parseJsonField(extra_json, {}),
-            ...r,
-            oldPrice: Number(r.old_price ?? 0),
-            is_active: Number(r.is_active ?? 1),
-            images: parseJsonField(r.images_json, []),
-          }));
-          const json = JSON.stringify({ products });
+          const { results } = await db.prepare(sql).all();
+          const products = (results || []).map(formatProductRow).filter(Boolean);
+          const json = JSON.stringify({ products, rev });
           const hash = await crypto.subtle.digest("SHA-1", enc.encode(json));
           const etag = `"${b64UrlEncode(new Uint8Array(hash))}"`;
-          const headers = { "Content-Type": "application/json; charset=utf-8", ETag: etag, ...NO_STORE };
-          if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+          const headers = {
+            "Content-Type": "application/json; charset=utf-8",
+            ETag: etag,
+            "X-Products-Rev": rev,
+            ...NO_STORE,
+          };
+          const inm = (request.headers.get("If-None-Match") || "").trim().replace(/^W\//, "");
+          if (inm && inm === etag) return new Response(null, { status: 304, headers });
           return new Response(json, { headers });
         }
 
@@ -536,16 +609,17 @@ export default {
           const body = await request.json().catch(() => null);
           if (!body || !body.title) return jsonRes({ error: "اسم المنتج مطلوب" }, 400);
           const id = String(body.id || `prod-${crypto.randomUUID()}`).trim();
-          const exists = await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(id).first();
+          const exists = await db.prepare("SELECT id FROM products WHERE id = ?").bind(id).first();
           if (exists) return jsonRes({ error: "هذا المنتج موجود مسبقاً", id }, 409);
           const images = JSON.stringify(Array.isArray(body.images) ? body.images : []);
           const extra = JSON.stringify(body.extra || {});
           if (tooBig(images + extra)) return jsonRes(BIG_IMAGES_MSG, 413);
-          await ensureExtraColumn(env);
-          await env.DB.prepare(
-            `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active, extra_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
+          await ensureExtraColumn(db);
+          await db
+            .prepare(
+              `INSERT INTO products (id, title, category, price, old_price, stock, description, images_json, is_active, extra_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
             .bind(
               id,
               String(body.title),
@@ -559,31 +633,46 @@ export default {
               extra
             )
             .run();
-          return jsonRes({ ok: true, id }, 201, NO_STORE);
+          const rev = await bumpProductsRevision(db);
+          return jsonRes({ ok: true, id, rev }, 201, NO_STORE);
         }
       }
 
       const prodMatch = path.match(/^\/api\/products\/([^/]+)$/);
       if (prodMatch) {
         const id = decodeURIComponent(prodMatch[1]);
+        if (request.method === "GET") {
+          const isAdmin = await isAdminRequest(request, env);
+          const row = await db.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
+          if (!row) return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
+          if (!isAdmin && Number(row.is_active ?? 1) === 0) {
+            return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
+          }
+          const rev = await getProductsRevision(db);
+          return jsonRes({ ok: true, product: formatProductRow(row), rev }, 200, {
+            ...NO_STORE,
+            "X-Products-Rev": rev,
+          });
+        }
         if (request.method === "PUT") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const body = await request.json().catch(() => null);
           if (!body) return jsonRes({ error: "بيانات غير صالحة" }, 400);
-          const old = await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
+          const old = await db.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
           if (!old) return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
           // الحقول غير المرسلة تحتفظ بقيمتها القديمة
           const images = Array.isArray(body.images)
             ? JSON.stringify(body.images)
             : old.images_json || "[]";
-          await ensureExtraColumn(env);
+          await ensureExtraColumn(db);
           const extra = body.extra ? JSON.stringify(body.extra) : old.extra_json || "{}";
           if (tooBig(images + extra)) return jsonRes(BIG_IMAGES_MSG, 413);
-          await env.DB.prepare(
-            `UPDATE products
-             SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?, extra_json = ?
-             WHERE id = ?`
-          )
+          await db
+            .prepare(
+              `UPDATE products
+               SET title = ?, category = ?, price = ?, old_price = ?, stock = ?, description = ?, images_json = ?, is_active = ?, extra_json = ?
+               WHERE id = ?`
+            )
             .bind(
               String(body.title || old.title),
               String(body.category || old.category),
@@ -597,13 +686,15 @@ export default {
               id
             )
             .run();
-          return jsonRes({ ok: true, id }, 200, NO_STORE);
+          const rev = await bumpProductsRevision(db);
+          return jsonRes({ ok: true, id, rev }, 200, NO_STORE);
         }
         if (request.method === "DELETE") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          const res = await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
-          if (!res?.meta?.changes) return jsonRes({ error: "Product not found", id }, 404, NO_STORE);
-          return jsonRes({ ok: true, id, deleted: true }, 200, NO_STORE);
+          const res = await db.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
+          if (!res?.meta?.changes) return jsonRes({ error: "Product not found", id, deleted: false }, 404, NO_STORE);
+          const rev = await bumpProductsRevision(db);
+          return jsonRes({ ok: true, id, deleted: true, rev }, 200, NO_STORE);
         }
       }
 
@@ -611,7 +702,7 @@ export default {
       if (path === "/api/orders") {
         if (request.method === "GET") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          const { results } = await env.DB.prepare("SELECT * FROM orders ORDER BY rowid DESC").all();
+          const { results } = await db.prepare("SELECT * FROM orders ORDER BY rowid DESC").all();
           const orders = (results || []).map((r) => ({
             ...r,
             items: parseJsonField(r.items_json, []),
@@ -644,10 +735,11 @@ export default {
           const coupon = String(body.coupon || "");
           const createdAt = String(body.created_at || body.createdAt || new Date().toLocaleString("fr-DZ"));
 
-          await env.DB.prepare(
-            `INSERT INTO orders (id, customer_name, phone, wilaya, commune, delivery_type, items_json, subtotal, discount, shipping, total, status, carrier, tracking, coupon, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
+          await db
+            .prepare(
+              `INSERT INTO orders (id, customer_name, phone, wilaya, commune, delivery_type, items_json, subtotal, discount, shipping, total, status, carrier, tracking, coupon, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
             .bind(
               id,
               customerName,
@@ -698,11 +790,12 @@ export default {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
           const body = await request.json().catch(() => ({}));
           if (body.status !== undefined) {
-            await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?").bind(String(body.status), id).run();
+            await db.prepare("UPDATE orders SET status = ? WHERE id = ?").bind(String(body.status), id).run();
           }
           if (body.carrier !== undefined || body.tracking !== undefined) {
-            const current = await env.DB.prepare("SELECT carrier, tracking FROM orders WHERE id = ?").bind(id).first();
-            await env.DB.prepare("UPDATE orders SET carrier = ?, tracking = ? WHERE id = ?")
+            const current = await db.prepare("SELECT carrier, tracking FROM orders WHERE id = ?").bind(id).first();
+            await db
+              .prepare("UPDATE orders SET carrier = ?, tracking = ? WHERE id = ?")
               .bind(
                 body.carrier !== undefined ? String(body.carrier) : String(current?.carrier || ""),
                 body.tracking !== undefined ? String(body.tracking) : String(current?.tracking || ""),
@@ -710,19 +803,19 @@ export default {
               )
               .run();
           }
-          return jsonRes({ ok: true, id });
+          return jsonRes({ ok: true, id }, 200, NO_STORE);
         }
         if (request.method === "DELETE") {
           if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-          await env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id).run();
-          return jsonRes({ ok: true, id });
+          const res = await db.prepare("DELETE FROM orders WHERE id = ?").bind(id).run();
+          return jsonRes({ ok: true, id, deleted: Boolean(res?.meta?.changes) }, 200, NO_STORE);
         }
       }
 
       // مزامنة فورية للولايات والبلديات وأسعار التوصيل من Anderson EcoTrack
       if (path === "/api/shipping/sync" && request.method === "GET") {
         if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
-        const catalog = await getShippingCatalog(env, true);
+        const catalog = await getShippingCatalog(env, db, true, true);
         return jsonRes({ ok: true, ...catalog }, 200, NO_STORE);
       }
 
@@ -730,7 +823,7 @@ export default {
       if (path === "/api/shipping/create" && request.method === "POST") {
         if (!(await isAdminRequest(request, env))) return jsonRes({ error: "Unauthorized" }, 401);
         const { orderId = "" } = await request.json().catch(() => ({}));
-        const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(String(orderId)).first();
+        const order = await db.prepare("SELECT * FROM orders WHERE id = ?").bind(String(orderId)).first();
         if (!order) return jsonRes({ error: "Order not found" }, 404);
 
         const items = parseJsonField(order.items_json, []);
@@ -760,9 +853,8 @@ export default {
         });
 
         const tracking = String(created?.tracking || created?.data?.tracking || created?.id || "");
-        await env.DB.prepare(
-          "UPDATE orders SET carrier = ?, tracking = ?, status = ? WHERE id = ?"
-        )
+        await db
+          .prepare("UPDATE orders SET carrier = ?, tracking = ?, status = ? WHERE id = ?")
           .bind("Anderson Ecotrack", tracking, "تم الإرسال للتوصيل", order.id)
           .run();
 
@@ -782,9 +874,12 @@ export default {
         path === "/index.html" ||
         path === "/app.js" ||
         path === "/data.js" ||
+        path === "/styles.css" ||
         path === "/admin.html" ||
         path === "/admin" ||
-        path.startsWith("/admin/")
+        path.startsWith("/admin/") ||
+        path === "/product-editor.html" ||
+        path === "/product-editor"
       ) {
         const headers = new Headers(assetRes.headers);
         headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
